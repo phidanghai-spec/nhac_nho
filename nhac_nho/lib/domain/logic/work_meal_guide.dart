@@ -1,6 +1,7 @@
 // Logic thuần Dart cung cấp 4 bộ lịch mẫu (Presets) và tích hợp lịch sinh hoạt cá nhân hóa.
 
 import '../entities/body_profile.dart';
+import '../entities/medication_item.dart';
 import '../entities/preset_profile.dart';
 import '../entities/reminder.dart';
 import '../entities/user_settings.dart';
@@ -20,6 +21,8 @@ class WorkMealGuide {
       homemakerParentPreset(createdAt: stamp),
       activeWorkerPreset(createdAt: stamp),
       seniorHealthPreset(createdAt: stamp),
+      kidsPrimaryPreset(createdAt: stamp),
+      kidsTeenPreset(createdAt: stamp),
     ];
   }
 
@@ -33,6 +36,8 @@ class WorkMealGuide {
       PresetId.homemakerParent => homemakerParentPreset(createdAt: stamp),
       PresetId.activeWorker => activeWorkerPreset(createdAt: stamp),
       PresetId.seniorHealth => seniorHealthPreset(createdAt: stamp),
+      PresetId.kidsPrimary => kidsPrimaryPreset(createdAt: stamp),
+      PresetId.kidsTeen => kidsTeenPreset(createdAt: stamp),
     };
   }
 
@@ -542,6 +547,7 @@ class WorkMealGuide {
       caffeineCutoffHours: 8.0,
       windDownMin: 45,
       waterIntervalMin: 120,
+      personaMode: ExperiencePersona.seniorEasy,
     );
 
     return PresetProfile(
@@ -571,13 +577,15 @@ class WorkMealGuide {
           createdAt: createdAt,
         ),
         _r(
-          title: 'Nhắc đo huyết áp / Uống thuốc sáng (nếu có)',
-          note: 'Kiểm tra sức khỏe buổi sáng và uống thuốc theo hướng dẫn bác sĩ.',
-          category: ReminderCategory.task,
+          title: 'Uống thuốc sáng & Đo huyết áp',
+          note:
+              '[SAU ĂN 30 PHÚT] Kiểm tra huyết áp và uống thuốc sáng theo hướng dẫn bác sĩ.',
+          category: ReminderCategory.medication,
           isRoutine: true,
           priority: 1,
           hour: 7,
-          minute: 30,
+          minute: 0,
+          mealTiming: MedicationMealTiming.afterMeal30m.name,
           createdAt: createdAt,
         ),
         _r(
@@ -1005,6 +1013,277 @@ class WorkMealGuide {
     );
   }
 
+  static PresetProfile kidsPrimaryPreset({required String createdAt}) {
+    const settings = UserSettings(
+      selectedPreset: 'kids_primary',
+      wakeTime: '06:30',
+      sleepHours: 10.0,
+      fallAsleepBufferMin: 15,
+      breakfastTime: '07:00',
+      lunchTime: '11:30',
+      afternoonSnackTime: '15:30',
+      dinnerTime: '18:00',
+      dinnerCutoffHours: 2.5,
+      caffeineCutoffHours: 10.0,
+      windDownMin: 30,
+      waterIntervalMin: 120,
+      personaMode: ExperiencePersona.kidsFun,
+    );
+
+    return PresetProfile(
+      id: PresetId.kidsPrimary,
+      name: PresetId.kidsPrimary.displayName,
+      description:
+          'Nhịp sinh hoạt vui khỏe cho bé 6–11 tuổi: ăn sáng đủ chất, uống vitamin cùng ba mẹ, vận động chiều và ngủ sớm 20:15 đủ 10 giờ.',
+      defaultSettings: settings,
+      reminders: [
+        _r(
+          title: 'Đánh răng & Uống ly nước ấm buổi sáng',
+          note: 'Uống 150ml nước ấm giúp bé tỉnh táo và sẵn sàng đi học.',
+          category: ReminderCategory.hydration,
+          isRoutine: true,
+          hour: 6,
+          minute: 35,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Bữa sáng cao lớn & thông minh',
+          note:
+              'Trứng, bánh mì/cháo thịt băm hoặc phở ít béo kèm ly sữa tươi không đường.',
+          category: ReminderCategory.meal,
+          isRoutine: true,
+          hour: 7,
+          minute: 0,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Uống Vitamin D3 / Bổ sung sáng (cùng ba mẹ)',
+          note:
+              '[SAU ĂN 30 PHÚT] 1 liều theo hướng dẫn · Cần người lớn xác nhận trước khi uống.',
+          category: ReminderCategory.medication,
+          isRoutine: true,
+          priority: 1,
+          hour: 7,
+          minute: 30,
+          mealTiming: MedicationMealTiming.afterMeal30m.name,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Uống nước đều trong ngày',
+          note: 'Nhắc bé uống 150ml nước mỗi 2 tiếng để giữ năng lượng học tập.',
+          category: ReminderCategory.hydration,
+          isRoutine: true,
+          hour: 9,
+          minute: 0,
+          repeat: RepeatType.interval,
+          intervalMinutes: 120,
+          endHour: 19,
+          endMinute: 0,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Bữa trưa đủ rau & đạm',
+          note: 'Ăn đủ rau củ, cá/thịt/trứng và cơm vừa sức để chiều học tốt.',
+          category: ReminderCategory.meal,
+          isRoutine: true,
+          hour: 11,
+          minute: 30,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Bữa phụ chiều khỏe mạnh',
+          note: 'Sữa chua, trái cây tươi (chuối, táo) hoặc bánh ngũ cốc ít đường.',
+          category: ReminderCategory.meal,
+          isRoutine: true,
+          hour: 15,
+          minute: 30,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Chơi thể thao / Vận động ngoài trời',
+          note: 'Đạp xe, nhảy dây, bơi hoặc chơi ngoài sân 30–45 phút.',
+          category: ReminderCategory.task,
+          isRoutine: true,
+          priority: 2,
+          hour: 16,
+          minute: 30,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Bữa tối ấm áp cùng gia đình',
+          note: 'Ăn chậm nhai kỹ, đủ rau xanh và canh ấm.',
+          category: ReminderCategory.meal,
+          isRoutine: true,
+          hour: 18,
+          minute: 0,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Làm bài tập & Soạn cặp cho ngày mai',
+          note: 'Hoàn thành bài tập về nhà và cất gọn sách vở, đồng phục.',
+          category: ReminderCategory.task,
+          isRoutine: false,
+          priority: 1,
+          hour: 19,
+          minute: 0,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Đọc truyện & Chuẩn bị đi ngủ',
+          note: 'Tắt TV/máy tính bảng, đánh răng và đọc truyện tranh cùng ba mẹ.',
+          category: ReminderCategory.sleep,
+          isRoutine: true,
+          hour: 19,
+          minute: 45,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Đi ngủ đúng giờ (Đủ 10 tiếng)',
+          note: 'Ngủ sớm lúc 20:15 giúp cơ thể phát triển chiều cao và trí nhớ.',
+          category: ReminderCategory.sleep,
+          isRoutine: true,
+          hour: 20,
+          minute: 15,
+          createdAt: createdAt,
+        ),
+      ],
+    );
+  }
+
+  static PresetProfile kidsTeenPreset({required String createdAt}) {
+    const settings = UserSettings(
+      selectedPreset: 'kids_teen',
+      wakeTime: '06:00',
+      sleepHours: 9.0,
+      fallAsleepBufferMin: 15,
+      breakfastTime: '06:30',
+      lunchTime: '11:45',
+      afternoonSnackTime: '15:45',
+      dinnerTime: '18:30',
+      dinnerCutoffHours: 3.0,
+      caffeineCutoffHours: 9.0,
+      windDownMin: 45,
+      waterIntervalMin: 120,
+      personaMode: ExperiencePersona.standard,
+    );
+
+    return PresetProfile(
+      id: PresetId.kidsTeen,
+      name: PresetId.kidsTeen.displayName,
+      description:
+          'Dành cho thiếu niên 12–15 tuổi: tự lập học tập, dinh dưỡng tăng trưởng tuổi dậy thì, thể thao chiều và ngủ đủ 9 giờ lúc 20:45.',
+      defaultSettings: settings,
+      reminders: [
+        _r(
+          title: 'Uống nước ấm & Khởi động sáng',
+          note: 'Uống 200ml nước ấm và giãn cơ 5 phút trước khi ăn sáng.',
+          category: ReminderCategory.hydration,
+          isRoutine: true,
+          hour: 6,
+          minute: 5,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Bữa sáng giàu đạm & canxi',
+          note: 'Trứng, bánh mì nguyên cám/xôi/phở kèm sữa ít đường cho tuổi dậy thì.',
+          category: ReminderCategory.meal,
+          isRoutine: true,
+          hour: 6,
+          minute: 30,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Giờ học chính khóa buổi sáng',
+          note: 'Tập trung ghi chép bài và hỏi ngay thầy cô khi chưa hiểu.',
+          category: ReminderCategory.task,
+          isRoutine: false,
+          priority: 1,
+          hour: 7,
+          minute: 15,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Uống nước định kỳ mỗi 120 phút',
+          note: 'Uống 200ml nước, hạn chế trà sữa và nước ngọt có ga.',
+          category: ReminderCategory.hydration,
+          isRoutine: true,
+          hour: 8,
+          minute: 30,
+          repeat: RepeatType.interval,
+          intervalMinutes: 120,
+          endHour: 19,
+          endMinute: 30,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Bữa trưa cân bằng dinh dưỡng',
+          note: 'Đủ 4 nhóm chất: rau xanh, thịt/cá/trứng, cơm vừa đủ và canh.',
+          category: ReminderCategory.meal,
+          isRoutine: true,
+          hour: 11,
+          minute: 45,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Bữa phụ chiều nạp năng lượng',
+          note: 'Sữa chua, trái cây tươi hoặc hạt dinh dưỡng trước khi vận động.',
+          category: ReminderCategory.meal,
+          isRoutine: true,
+          hour: 15,
+          minute: 45,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Thể thao phát triển thể chất',
+          note: 'Bóng rổ, bơi lội, cầu lông hoặc chạy bộ 40–45 phút.',
+          category: ReminderCategory.task,
+          isRoutine: true,
+          priority: 2,
+          hour: 17,
+          minute: 0,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Bữa tối cùng gia đình',
+          note: 'Ăn vừa đủ, ưu tiên cá, rau xanh và hạn chế đồ chiên rán.',
+          category: ReminderCategory.meal,
+          isRoutine: true,
+          hour: 18,
+          minute: 30,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Tự học buổi tối & Soạn bài ngày mai',
+          note: 'Hoàn thành bài tập, ôn lại kiến thức trọng tâm trong 60 phút.',
+          category: ReminderCategory.task,
+          isRoutine: false,
+          priority: 1,
+          hour: 19,
+          minute: 30,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Ngừng màn hình & Thư giãn trước ngủ',
+          note: 'Rời điện thoại 45 phút trước giờ ngủ để ngủ sâu và tăng chiều cao.',
+          category: ReminderCategory.sleep,
+          isRoutine: true,
+          hour: 20,
+          minute: 15,
+          createdAt: createdAt,
+        ),
+        _r(
+          title: 'Đi ngủ đúng giờ (Đủ 9 tiếng)',
+          note: 'Lên giường lúc 20:45 để phục hồi trí não và thể chất.',
+          category: ReminderCategory.sleep,
+          isRoutine: true,
+          hour: 20,
+          minute: 45,
+          createdAt: createdAt,
+        ),
+      ],
+    );
+  }
+
   /// Sinh danh sách nhắc cá nhân hóa (Ăn, Uống nước, Ngủ) từ [UserSettings] & [BodyProfile].
   static List<Reminder> buildPersonalizedRoutineReminders({
     required UserSettings settings,
@@ -1130,6 +1409,7 @@ class WorkMealGuide {
     int? intervalMinutes,
     int? endHour,
     int? endMinute,
+    String? mealTiming,
     required String createdAt,
   }) {
     return Reminder(
@@ -1146,6 +1426,7 @@ class WorkMealGuide {
       endMinute: endMinute,
       enabled: true,
       createdAt: createdAt,
+      mealTiming: mealTiming,
     );
   }
 }

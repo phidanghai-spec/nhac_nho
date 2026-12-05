@@ -1,22 +1,44 @@
-﻿// Cấu hình điều hướng GoRouter cho 4 màn hình chính và form thêm/sửa nhắc.
+// Cấu hình điều hướng GoRouter cho 5 màn hình chính (responsive iPhone/iPad) và form thêm/sửa nhắc.
 
-import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../domain/entities/reminder.dart';
+import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/medication_cabinet_screen.dart';
+import 'screens/onboarding_wizard_screen.dart';
+import 'screens/preset_recommendation_screen.dart';
 import 'screens/reminder_form_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/sleep_planner_screen.dart';
 import 'screens/stats_screen.dart';
 
-final _rootNavigatorKey = GlobalKey<NavigatorState>();
-
 GoRouter createAppRouter({String initialLocation = '/home'}) {
+  final rootNavigatorKey = GlobalKey<NavigatorState>();
   return GoRouter(
-    navigatorKey: _rootNavigatorKey,
+    navigatorKey: rootNavigatorKey,
     initialLocation: initialLocation,
     routes: [
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/auth',
+        builder: (context, state) => const AuthScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingWizardScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/onboarding/presets',
+        builder: (context, state) {
+          final draft = state.extra as OnboardingDraft?;
+          return PresetRecommendationScreen(draft: draft);
+        },
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return _AppShellScaffold(navigationShell: navigationShell);
@@ -27,6 +49,14 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
               GoRoute(
                 path: '/home',
                 builder: (context, state) => const HomeScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/meds',
+                builder: (context, state) => const MedicationCabinetScreen(),
               ),
             ],
           ),
@@ -57,12 +87,12 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
         ],
       ),
       GoRoute(
-        parentNavigatorKey: _rootNavigatorKey,
+        parentNavigatorKey: rootNavigatorKey,
         path: '/reminder/new',
         builder: (context, state) => const ReminderFormScreen(),
       ),
       GoRoute(
-        parentNavigatorKey: _rootNavigatorKey,
+        parentNavigatorKey: rootNavigatorKey,
         path: '/reminder/edit',
         builder: (context, state) {
           final reminder = state.extra as Reminder?;
@@ -78,41 +108,97 @@ class _AppShellScaffold extends StatelessWidget {
 
   final StatefulNavigationShell navigationShell;
 
+  void _onSelect(int index) {
+    navigationShell.goBranch(
+      index,
+      initialLocation: index == navigationShell.currentIndex,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (index) {
-          navigationShell.goBranch(
-            index,
-            initialLocation: index == navigationShell.currentIndex,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useRail = constraints.maxWidth >= 720;
+        if (useRail) {
+          return Scaffold(
+            body: Row(
+              children: [
+                NavigationRail(
+                  minWidth: 92,
+                  selectedIndex: navigationShell.currentIndex,
+                  onDestinationSelected: _onSelect,
+                  labelType: NavigationRailLabelType.all,
+                  destinations: const [
+                    NavigationRailDestination(
+                      icon: Icon(LucideIcons.calendarCheck),
+                      selectedIcon: Icon(LucideIcons.calendarCheck),
+                      label: Text('Hôm nay'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(LucideIcons.pill),
+                      selectedIcon: Icon(LucideIcons.pill),
+                      label: Text('Tủ thuốc'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(LucideIcons.moon),
+                      selectedIcon: Icon(LucideIcons.moon),
+                      label: Text('Ngủ & Ăn'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(LucideIcons.chartPie),
+                      selectedIcon: Icon(LucideIcons.chartPie),
+                      label: Text('Báo cáo'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(LucideIcons.settings),
+                      selectedIcon: Icon(LucideIcons.settings),
+                      label: Text('Cài đặt'),
+                    ),
+                  ],
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: navigationShell),
+              ],
+            ),
           );
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.today_outlined),
-            selectedIcon: Icon(Icons.today),
-            label: 'Hôm nay',
+        }
+
+        return Scaffold(
+          body: navigationShell,
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: navigationShell.currentIndex,
+            onDestinationSelected: _onSelect,
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(LucideIcons.calendarCheck),
+                selectedIcon: Icon(LucideIcons.calendarCheck),
+                label: 'Hôm nay',
+              ),
+              NavigationDestination(
+                icon: Icon(LucideIcons.pill),
+                selectedIcon: Icon(LucideIcons.pill),
+                label: 'Tủ thuốc',
+              ),
+              NavigationDestination(
+                icon: Icon(LucideIcons.moon),
+                selectedIcon: Icon(LucideIcons.moon),
+                label: 'Ngủ & Ăn',
+              ),
+              NavigationDestination(
+                icon: Icon(LucideIcons.chartPie),
+                selectedIcon: Icon(LucideIcons.chartPie),
+                label: 'Báo cáo',
+              ),
+              NavigationDestination(
+                icon: Icon(LucideIcons.settings),
+                selectedIcon: Icon(LucideIcons.settings),
+                label: 'Cài đặt',
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.bedtime_outlined),
-            selectedIcon: Icon(Icons.bedtime),
-            label: 'Ngủ & Ăn',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart),
-            label: 'Thống kê',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Cài đặt',
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

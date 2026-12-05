@@ -1,13 +1,17 @@
 // Điểm khởi chạy ứng dụng Nhắc Nhở.
 
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'application/providers.dart';
+import 'data/auth_repository_impl.dart';
 import 'data/notification_scheduler_impl.dart';
+import 'data/web_preview_repositories.dart';
+import 'domain/entities/user_settings.dart';
 import 'presentation/router.dart';
 import 'presentation/theme/app_theme.dart';
 
@@ -16,7 +20,14 @@ Future<void> main() async {
   await initializeDateFormatting('vi');
 
   final prefs = await SharedPreferences.getInstance();
-  final scheduler = NotificationSchedulerImpl();
+  final authRepo = AuthRepositoryImpl(prefs);
+  final currentAccount = await authRepo.getCurrentAccount();
+  final initialLocation = currentAccount == null
+      ? '/auth'
+      : (!currentAccount.hasCompletedProfileSetup ? '/onboarding' : '/home');
+
+  final scheduler =
+      kIsWeb ? NoopWebNotificationScheduler() : NotificationSchedulerImpl();
   await scheduler.init();
 
   runApp(
@@ -24,14 +35,27 @@ Future<void> main() async {
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         notificationSchedulerProvider.overrideWithValue(scheduler),
+        if (kIsWeb) ...[
+          reminderRepositoryProvider.overrideWithValue(
+            InMemoryReminderRepository(),
+          ),
+          medicationRepositoryProvider.overrideWithValue(
+            InMemoryMedicationRepository(),
+          ),
+        ],
       ],
-      child: const NhacNhoApp(),
+      child: NhacNhoApp(initialLocation: initialLocation),
     ),
   );
 }
 
 class NhacNhoApp extends ConsumerStatefulWidget {
-  const NhacNhoApp({super.key});
+  const NhacNhoApp({
+    super.key,
+    this.initialLocation = '/home',
+  });
+
+  final String initialLocation;
 
   @override
   ConsumerState<NhacNhoApp> createState() => _NhacNhoAppState();
@@ -39,7 +63,9 @@ class NhacNhoApp extends ConsumerStatefulWidget {
 
 class _NhacNhoAppState extends ConsumerState<NhacNhoApp>
     with WidgetsBindingObserver {
-  late final _router = createAppRouter();
+  late final _router = createAppRouter(
+    initialLocation: widget.initialLocation,
+  );
 
   @override
   void initState() {
@@ -68,6 +94,8 @@ class _NhacNhoAppState extends ConsumerState<NhacNhoApp>
   @override
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
+    final persona = ref.watch(userSettingsProvider).value?.personaMode ??
+        ExperiencePersona.standard;
     final highContrast = MediaQuery.highContrastOf(context);
 
     return DynamicColorBuilder(
@@ -79,10 +107,12 @@ class _NhacNhoAppState extends ConsumerState<NhacNhoApp>
           theme: AppTheme.light(
             dynamicScheme: lightDynamic,
             highContrast: highContrast,
+            persona: persona,
           ),
           darkTheme: AppTheme.dark(
             dynamicScheme: darkDynamic,
             highContrast: highContrast,
+            persona: persona,
           ),
           routerConfig: _router,
         );

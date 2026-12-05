@@ -1,4 +1,4 @@
-// Màu sắc đạt chuẩn WCAG AA (>= 4.5:1), icon và nhãn tiếng Việt cho 4 loại nhắc.
+// Màu sắc đạt chuẩn WCAG AA/AAA, icon và nhãn tiếng Việt cho 5 loại nhắc nhở.
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,40 +34,50 @@ class CategoryStyle {
           label: 'Công việc',
           icon: LucideIcons.briefcase,
           foregroundColor: highContrast
-              ? (isDark ? const Color(0xFFBFDBFE) : const Color(0xFF1E3A8A))
-              : (isDark ? const Color(0xFF93C5FD) : const Color(0xFF1E40AF)),
+              ? (isDark ? const Color(0xFFA7F3D0) : const Color(0xFF1F4D26))
+              : (isDark ? const Color(0xFF93B88E) : const Color(0xFF42663F)),
           containerColor:
-              isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF),
+              isDark ? const Color(0xFF223024) : const Color(0xFFE4EFE2),
         );
       case ReminderCategory.meal:
         return CategoryVisual(
           label: 'Ăn uống',
           icon: LucideIcons.utensils,
           foregroundColor: highContrast
-              ? (isDark ? const Color(0xFFFDE68A) : const Color(0xFF78350F))
-              : (isDark ? const Color(0xFFFCD34D) : const Color(0xFF9A3412)),
+              ? (isDark ? const Color(0xFFFDE68A) : const Color(0xFF6E4306))
+              : (isDark ? const Color(0xFFE0B45A) : const Color(0xFF8F6615)),
           containerColor:
-              isDark ? const Color(0xFF292524) : const Color(0xFFFFF7ED),
+              isDark ? const Color(0xFF332A18) : const Color(0xFFFBF3DC),
         );
       case ReminderCategory.hydration:
         return CategoryVisual(
           label: 'Uống nước & Nghỉ',
           icon: LucideIcons.droplets,
           foregroundColor: highContrast
-              ? (isDark ? const Color(0xFF99F6E4) : const Color(0xFF115E59))
-              : (isDark ? const Color(0xFF5EEAD4) : const Color(0xFF0F766E)),
+              ? (isDark ? const Color(0xFF93C5FD) : const Color(0xFF164761))
+              : (isDark ? const Color(0xFF83B7CF) : const Color(0xFF366278)),
           containerColor:
-              isDark ? const Color(0xFF132A2E) : const Color(0xFFF0FDFA),
+              isDark ? const Color(0xFF1B2C36) : const Color(0xFFE6F1F6),
         );
       case ReminderCategory.sleep:
         return CategoryVisual(
           label: 'Giấc ngủ',
           icon: LucideIcons.moon,
           foregroundColor: highContrast
-              ? (isDark ? const Color(0xFFC7D2FE) : const Color(0xFF312E81))
-              : (isDark ? const Color(0xFFA5B4FC) : const Color(0xFF4338CA)),
+              ? (isDark ? const Color(0xFFC4B5FD) : const Color(0xFF2E226B))
+              : (isDark ? const Color(0xFFA79EE3) : const Color(0xFF53488C)),
           containerColor:
-              isDark ? const Color(0xFF1E1B4B) : const Color(0xFFEEF2FF),
+              isDark ? const Color(0xFF26213F) : const Color(0xFFEEEAF8),
+        );
+      case ReminderCategory.medication:
+        return CategoryVisual(
+          label: 'Uống thuốc',
+          icon: LucideIcons.pill,
+          foregroundColor: highContrast
+              ? (isDark ? const Color(0xFFFFB4B0) : const Color(0xFF8F1D19))
+              : (isDark ? const Color(0xFFF08A85) : const Color(0xFFB83E3A)),
+          containerColor:
+              isDark ? const Color(0xFF3B1F21) : const Color(0xFFFCE8E7),
         );
     }
   }

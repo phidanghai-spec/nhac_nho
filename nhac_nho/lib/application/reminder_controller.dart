@@ -9,6 +9,7 @@ import '../domain/entities/reminder.dart';
 import '../domain/entities/user_settings.dart';
 import '../domain/logic/adaptive_food_catalog.dart';
 import '../domain/logic/habit_stats_calculator.dart';
+import '../domain/logic/preset_recommender.dart';
 import '../domain/logic/universal_day_scheduler.dart';
 import '../domain/logic/work_meal_guide.dart';
 import 'providers.dart';
@@ -207,7 +208,8 @@ class ReminderController extends AsyncNotifier<ReminderState> {
       }
     }
 
-    if (currentStatus == status) {
+    final isRemoving = currentStatus == status;
+    if (isRemoving) {
       await reminderRepo.deleteCompletionLogForDate(reminderId, dateKey);
     } else {
       await reminderRepo.upsertCompletionLog(
@@ -219,7 +221,58 @@ class ReminderController extends AsyncNotifier<ReminderState> {
         ),
       );
     }
+
+    // Tự động trừ/hoàn lại số liều tồn kho nếu đây là nhắc uống thuốc liên kết tủ thuốc.
+    Reminder? targetReminder;
+    final cachedAll = state.value?.allReminders;
+    if (cachedAll != null) {
+      for (final r in cachedAll) {
+        if (r.id == reminderId) {
+          targetReminder = r;
+          break;
+        }
+      }
+    }
+    targetReminder ??= await reminderRepo.getReminderById(reminderId);
+    final linkedMedId = targetReminder?.medicationId;
+    if (linkedMedId != null) {
+      final wasDone = currentStatus == CompletionStatus.done;
+      final isNowDone = !isRemoving && status == CompletionStatus.done;
+      final stockDelta = isNowDone && !wasDone
+          ? -1
+          : (!isNowDone && wasDone ? 1 : 0);
+      if (stockDelta != 0) {
+        await ref
+            .read(medicationRepositoryProvider)
+            .adjustStock(linkedMedId, stockDelta);
+        ref.invalidate(medicationListProvider);
+      }
+    }
+
+    // Tự động dừng chuỗi nhắc 5 phút khi người dùng đánh dấu Đã uống hôm nay.
+    if (targetReminder?.category == ReminderCategory.medication &&
+        !isRemoving &&
+        status == CompletionStatus.done &&
+        dateKey == todayKey) {
+      try {
+        await ref
+            .read(notificationSchedulerProvider)
+            .cancelMedicationNagChain(reminderId);
+      } catch (_) {}
+    }
+
     state = AsyncData(await _loadState());
+  }
+
+  Future<void> snoozeMedicationEvery5Min(Reminder reminder) async {
+    final reminderId = reminder.id ?? reminder.hashCode;
+    try {
+      await ref.read(notificationSchedulerProvider).scheduleMedicationNagChain(
+            reminderId: reminderId,
+            title: reminder.title,
+            body: reminder.note,
+          );
+    } catch (_) {}
   }
 
   Future<void> applyPreset(PresetId presetId) async {
@@ -235,6 +288,33 @@ class ReminderController extends AsyncNotifier<ReminderState> {
     await settingsRepo.setOnboardingCompleted(true);
     await reminderRepo.replaceAllReminders(preset.reminders);
     ref.invalidate(userSettingsProvider);
+    await _refreshAndReschedule();
+  }
+
+  Future<void> completeOnboardingWithPreset({
+    required PresetId presetId,
+    required UserSettings settings,
+    required BodyProfile profile,
+  }) async {
+    await _requestPermissionSafely();
+    final effectiveSettings = settings.copyWith(selectedPreset: presetId.id);
+    final reminderRepo = ref.read(reminderRepositoryProvider);
+    final settingsRepo = ref.read(settingsRepositoryProvider);
+
+    await settingsRepo.saveUserSettings(effectiveSettings);
+    await settingsRepo.saveBodyProfile(profile);
+
+    final reminders = PresetRecommender.buildPersonalizedPresetReminders(
+      presetId: presetId,
+      userSettings: effectiveSettings,
+      profile: profile,
+      createdAt: _now().toIso8601String(),
+    );
+
+    await reminderRepo.replaceAllReminders(reminders);
+    await settingsRepo.setOnboardingCompleted(true);
+    ref.invalidate(userSettingsProvider);
+    ref.invalidate(bodyProfileProvider);
     await _refreshAndReschedule();
   }
 

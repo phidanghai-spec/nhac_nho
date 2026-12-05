@@ -9,12 +9,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nhac_nho/application/providers.dart';
 import 'package:nhac_nho/domain/entities/body_profile.dart';
 import 'package:nhac_nho/domain/entities/user_settings.dart';
+import 'package:nhac_nho/domain/repositories/medication_repository.dart';
 import 'package:nhac_nho/domain/repositories/reminder_repository.dart';
 import 'package:nhac_nho/domain/repositories/settings_repository.dart';
 import 'package:nhac_nho/domain/services/notification_scheduler.dart';
 import 'package:nhac_nho/main.dart';
 
 class MockReminderRepository extends Mock implements ReminderRepository {}
+
+class MockMedicationRepository extends Mock implements MedicationRepository {}
 
 class MockSettingsRepository extends Mock implements SettingsRepository {}
 
@@ -26,8 +29,11 @@ void main() {
     await initializeDateFormatting('vi');
 
     final reminderRepo = MockReminderRepository();
+    final medRepo = MockMedicationRepository();
     final settingsRepo = MockSettingsRepository();
     final scheduler = MockNotificationScheduler();
+
+    when(() => medRepo.getAll()).thenAnswer((_) async => []);
 
     when(() => reminderRepo.getAllReminders()).thenAnswer((_) async => []);
     when(() => reminderRepo.getCompletionLogsByDate(any()))
@@ -52,6 +58,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           reminderRepositoryProvider.overrideWithValue(reminderRepo),
+          medicationRepositoryProvider.overrideWithValue(medRepo),
           settingsRepositoryProvider.overrideWithValue(settingsRepo),
           notificationSchedulerProvider.overrideWithValue(scheduler),
         ],
@@ -63,8 +70,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hôm nay'), findsWidgets);
+    expect(find.text('Tủ thuốc'), findsOneWidget);
     expect(find.text('Ngủ & Ăn'), findsOneWidget);
-    expect(find.text('Thống kê'), findsOneWidget);
+    expect(find.text('Báo cáo'), findsOneWidget);
     expect(find.text('Cài đặt'), findsOneWidget);
   });
 }

@@ -1,4 +1,4 @@
-// Cấu hình và khởi tạo SQLite (sqflite) cho bảng reminders và completion_logs.
+// Cấu hình và khởi tạo SQLite (sqflite) cho bảng reminders, completion_logs và medications (schema v2).
 
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -11,10 +11,11 @@ class AppDatabase {
         _customPath = dbPath;
 
   static const String _dbName = 'nhac_nho.db';
-  static const int _dbVersion = 1;
+  static const int _dbVersion = 2;
 
   static const String remindersTable = 'reminders';
   static const String completionLogsTable = 'completion_logs';
+  static const String medicationsTable = 'medications';
 
   final DatabaseFactory _factory;
   final String? _customPath;
@@ -55,7 +56,9 @@ class AppDatabase {
               weekdaysMask INTEGER NOT NULL DEFAULT 0,
               date TEXT,
               enabled INTEGER NOT NULL DEFAULT 1,
-              createdAt TEXT NOT NULL
+              createdAt TEXT NOT NULL,
+              medicationId INTEGER,
+              mealTiming TEXT
             )
           ''');
 
@@ -70,9 +73,52 @@ class AppDatabase {
               FOREIGN KEY(reminderId) REFERENCES $remindersTable(id) ON DELETE CASCADE
             )
           ''');
+
+          await _createMedicationsTable(db);
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            final columns = await db.rawQuery('PRAGMA table_info($remindersTable)');
+            final columnNames = columns.map((row) => row['name'] as String?).toSet();
+            if (!columnNames.contains('medicationId')) {
+              await db.execute(
+                'ALTER TABLE $remindersTable ADD COLUMN medicationId INTEGER',
+              );
+            }
+            if (!columnNames.contains('mealTiming')) {
+              await db.execute(
+                'ALTER TABLE $remindersTable ADD COLUMN mealTiming TEXT',
+              );
+            }
+            await _createMedicationsTable(db);
+          }
         },
       ),
     );
+  }
+
+  Future<void> _createMedicationsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $medicationsTable (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        dosageText TEXT NOT NULL,
+        form TEXT NOT NULL,
+        pillColor TEXT NOT NULL,
+        mealTiming TEXT NOT NULL,
+        hour INTEGER NOT NULL,
+        minute INTEGER NOT NULL,
+        repeat TEXT NOT NULL,
+        weekdaysMask INTEGER NOT NULL DEFAULT 0,
+        durationDays INTEGER,
+        remainingDoses INTEGER,
+        lowStockThreshold INTEGER NOT NULL DEFAULT 5,
+        doctorNote TEXT,
+        requiresAdultConfirm INTEGER NOT NULL DEFAULT 0,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        createdAt TEXT NOT NULL
+      )
+    ''');
   }
 
   Future<void> close() async {

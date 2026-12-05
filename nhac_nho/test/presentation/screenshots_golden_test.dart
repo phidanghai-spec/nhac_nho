@@ -1,4 +1,6 @@
 // Xuất ảnh PNG tham khảo cho 5 màn hình chính ở cả chế độ Sáng và Tối vào docs/screenshots/.
+@Tags(['golden'])
+library;
 
 import 'dart:io';
 
@@ -16,6 +18,7 @@ import 'package:nhac_nho/domain/entities/completion_log.dart';
 import 'package:nhac_nho/domain/entities/preset_profile.dart';
 import 'package:nhac_nho/domain/logic/habit_stats_calculator.dart';
 import 'package:nhac_nho/domain/logic/work_meal_guide.dart';
+import 'package:nhac_nho/domain/repositories/medication_repository.dart';
 import 'package:nhac_nho/domain/repositories/reminder_repository.dart';
 import 'package:nhac_nho/domain/repositories/settings_repository.dart';
 import 'package:nhac_nho/domain/services/notification_scheduler.dart';
@@ -27,6 +30,8 @@ import 'package:nhac_nho/presentation/screens/stats_screen.dart';
 import 'package:nhac_nho/presentation/theme/app_theme.dart';
 
 class MockReminderRepository extends Mock implements ReminderRepository {}
+
+class MockMedicationRepository extends Mock implements MedicationRepository {}
 
 class MockSettingsRepository extends Mock implements SettingsRepository {}
 
@@ -58,8 +63,11 @@ void main() {
     addTearDown(tester.view.reset);
 
     final reminderRepo = MockReminderRepository();
+    final medRepo = MockMedicationRepository();
     final settingsRepo = MockSettingsRepository();
     final scheduler = MockNotificationScheduler();
+
+    when(() => medRepo.getAll()).thenAnswer((_) async => []);
 
     final preset = WorkMealGuide.getPreset(PresetId.officeCoder);
     final reminders = [
@@ -118,6 +126,7 @@ void main() {
           ),
           sharedPreferencesProvider.overrideWithValue(prefs),
           reminderRepositoryProvider.overrideWithValue(reminderRepo),
+          medicationRepositoryProvider.overrideWithValue(medRepo),
           settingsRepositoryProvider.overrideWithValue(settingsRepo),
           notificationSchedulerProvider.overrideWithValue(scheduler),
         ],

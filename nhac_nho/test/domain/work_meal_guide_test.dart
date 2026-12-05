@@ -9,7 +9,7 @@ import 'package:nhac_nho/domain/logic/work_meal_guide.dart';
 
 void main() {
   group('WorkMealGuide Presets', () {
-    test('cung cấp đủ 7 bộ lịch mẫu cho mọi nhóm đối tượng với đủ công việc và thói quen', () {
+    test('cung cấp đủ 9 bộ lịch mẫu cho mọi nhóm đối tượng với đủ công việc và thói quen', () {
       final presets = WorkMealGuide.getAllPresets();
       expect(presets.map((p) => p.id), [
         PresetId.officeCoder,
@@ -19,6 +19,8 @@ void main() {
         PresetId.homemakerParent,
         PresetId.activeWorker,
         PresetId.seniorHealth,
+        PresetId.kidsPrimary,
+        PresetId.kidsTeen,
       ]);
 
       for (final preset in presets) {

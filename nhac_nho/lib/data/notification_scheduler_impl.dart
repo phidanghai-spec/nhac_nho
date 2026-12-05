@@ -11,32 +11,20 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/constants.dart';
 import '../../core/time_utils.dart';
+import '../../domain/entities/completion_log.dart';
 import '../../domain/entities/reminder.dart';
+import '../../domain/logic/habit_stats_calculator.dart';
 import '../../domain/services/notification_scheduler.dart';
+import 'db/app_database.dart';
+import 'reminder_repository_impl.dart';
 
 typedef TimezoneLookup = Future<String> Function();
+typedef CompletionPersister = Future<void> Function(CompletionLog log);
 
 @pragma('vm:entry-point')
 void notificationTapBackground(NotificationResponse response) {
-  if (response.actionId != NotificationSchedulerImpl.snoozeActionId) return;
-  final payload = response.payload ?? '';
-  if (!payload.startsWith('reminder:')) return;
-  final parts = payload.split(':');
-  if (parts.length < 4) return;
-  final reminderId = int.tryParse(parts[1]);
-  final categoryId = parts[2];
-  final title = parts.sublist(3).join(':');
-  if (reminderId == null) return;
-
   final scheduler = NotificationSchedulerImpl();
-  unawaited(
-    scheduler.scheduleSnooze(
-      reminderId: reminderId,
-      title: title,
-      body: 'Đã hoãn 10 phút',
-      categoryId: categoryId,
-    ),
-  );
+  unawaited(scheduler.handleNotificationResponse(response));
 }
 
 class NotificationSchedulerImpl implements NotificationScheduler {
@@ -44,21 +32,44 @@ class NotificationSchedulerImpl implements NotificationScheduler {
     FlutterLocalNotificationsPlugin? plugin,
     TimezoneLookup? timezoneLookup,
     DateTime Function()? nowProvider,
+    CompletionPersister? completionPersister,
   })  : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
         _timezoneLookup = timezoneLookup ?? _defaultTimezoneLookup,
-        _nowProvider = nowProvider ?? DateTime.now;
+        _nowProvider = nowProvider ?? DateTime.now,
+        _completionPersister = completionPersister ?? _defaultPersistCompletion;
 
   static const String snoozeActionId = 'snooze_10m';
+  static const String snooze5mActionId = 'snooze_5m';
+  static const String markDoneActionId = 'mark_done';
+  static const String iosReminderCategoryId = 'nhac_nho_reminder';
+  static const String iosMedicationCategoryId = 'nhac_nho_medication';
+
+  static const String _payloadBodySeparator = '\u001F';
 
   final FlutterLocalNotificationsPlugin _plugin;
   final TimezoneLookup _timezoneLookup;
   final DateTime Function() _nowProvider;
+  final CompletionPersister _completionPersister;
   bool _initialized = false;
 
   static Future<String> _defaultTimezoneLookup() async {
     final info = await FlutterTimezone.getLocalTimezone();
     return info.identifier;
   }
+
+  static Future<void> _defaultPersistCompletion(CompletionLog log) async {
+    final db = AppDatabase();
+    try {
+      final repo = ReminderRepositoryImpl(db);
+      await repo.upsertCompletionLog(log);
+    } finally {
+      await db.close();
+    }
+  }
+
+  bool get _isApplePlatform =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
 
   Future<void> _refreshTimezone() async {
     try {
@@ -77,14 +88,42 @@ class NotificationSchedulerImpl implements NotificationScheduler {
     await _refreshTimezone();
 
     const androidInit = AndroidInitializationSettings('ic_notification');
-    const iosInit = DarwinInitializationSettings(
+    final iosInit = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
       requestSoundPermission: false,
+      notificationCategories: [
+        DarwinNotificationCategory(
+          iosReminderCategoryId,
+          actions: [
+            DarwinNotificationAction.plain(
+              markDoneActionId,
+              'Đã xong / Đã uống',
+            ),
+            DarwinNotificationAction.plain(
+              snoozeActionId,
+              'Hoãn 10 phút',
+            ),
+          ],
+        ),
+        DarwinNotificationCategory(
+          iosMedicationCategoryId,
+          actions: [
+            DarwinNotificationAction.plain(
+              markDoneActionId,
+              'Đã uống xong',
+            ),
+            DarwinNotificationAction.plain(
+              snooze5mActionId,
+              'Uống sau (mỗi 5p)',
+            ),
+          ],
+        ),
+      ],
     );
 
     await _plugin.initialize(
-      settings: const InitializationSettings(
+      settings: InitializationSettings(
         android: androidInit,
         iOS: iosInit,
       ),
@@ -129,6 +168,16 @@ class NotificationSchedulerImpl implements NotificationScheduler {
         description: NotificationChannelConfig.sleepDescription,
         importance: Importance.high,
       ),
+      AndroidNotificationChannel(
+        NotificationChannelConfig.medicationId,
+        NotificationChannelConfig.medicationName,
+        description: NotificationChannelConfig.medicationDescription,
+        importance: Importance.max,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound(
+          NotificationChannelConfig.medicationSoundRaw,
+        ),
+      ),
     ];
 
     for (final channel in channels) {
@@ -137,23 +186,72 @@ class NotificationSchedulerImpl implements NotificationScheduler {
   }
 
   void _onNotificationResponse(NotificationResponse response) {
-    if (response.actionId != snoozeActionId) return;
+    unawaited(handleNotificationResponse(response));
+  }
+
+  @visibleForTesting
+  Future<void> handleNotificationResponse(NotificationResponse response) async {
+    final actionId = response.actionId;
+    if (actionId != markDoneActionId &&
+        actionId != snooze5mActionId &&
+        actionId != snoozeActionId) {
+      return;
+    }
+
     final payload = response.payload ?? '';
     if (!payload.startsWith('reminder:')) return;
     final parts = payload.split(':');
     if (parts.length < 4) return;
     final reminderId = int.tryParse(parts[1]);
     final categoryId = parts[2];
-    final title = parts.sublist(3).join(':');
+    final rest = parts.sublist(3).join(':');
+    final segments = rest.split(_payloadBodySeparator);
+    final title = segments.first;
+    final body = segments.length > 1
+        ? segments.sublist(1).join(_payloadBodySeparator)
+        : null;
     if (reminderId == null) return;
-    unawaited(
-      scheduleSnooze(
-        reminderId: reminderId,
-        title: title,
-        body: 'Đã hoãn 10 phút',
-        categoryId: categoryId,
-      ),
-    );
+
+    if (actionId == markDoneActionId) {
+      try {
+        await cancelMedicationNagChain(reminderId);
+      } catch (_) {}
+      try {
+        final now = _nowProvider();
+        final todayKey = HabitStatsCalculator.formatDateKey(now);
+        await _completionPersister(
+          CompletionLog(
+            reminderId: reminderId,
+            date: todayKey,
+            status: CompletionStatus.done,
+            completedAt: now.toIso8601String(),
+          ),
+        );
+      } catch (_) {}
+      return;
+    }
+
+    if (actionId == snooze5mActionId) {
+      try {
+        await scheduleMedicationNagChain(
+          reminderId: reminderId,
+          title: title,
+          body: body,
+        );
+      } catch (_) {}
+      return;
+    }
+
+    if (actionId == snoozeActionId) {
+      try {
+        await scheduleSnooze(
+          reminderId: reminderId,
+          title: title,
+          body: 'Đã hoãn 10 phút',
+          categoryId: categoryId,
+        );
+      } catch (_) {}
+    }
   }
 
   @override
@@ -196,6 +294,44 @@ class NotificationSchedulerImpl implements NotificationScheduler {
     }
   }
 
+  String _buildPayload({
+    required int reminderId,
+    required String categoryId,
+    required String title,
+    String? body,
+  }) {
+    if (body != null && body.trim().isNotEmpty) {
+      return 'reminder:$reminderId:$categoryId:$title$_payloadBodySeparator${body.trim()}';
+    }
+    return 'reminder:$reminderId:$categoryId:$title';
+  }
+
+  String _titleForEntry(ScheduledNotificationSpec entry) {
+    final reminder = entry.reminder;
+    if (reminder.category != ReminderCategory.medication) {
+      return reminder.title;
+    }
+    if (entry.isNagFollowUp && entry.nagIndex != null) {
+      return 'Uống thuốc! Uống thuốc! — ${reminder.title} (Nhắc lần ${entry.nagIndex})';
+    }
+    return 'Uống thuốc! Uống thuốc! — ${reminder.title}';
+  }
+
+  String _bodyForEntry(ScheduledNotificationSpec entry) {
+    final reminder = entry.reminder;
+    final hasNote = reminder.note != null && reminder.note!.trim().isNotEmpty;
+    if (reminder.category != ReminderCategory.medication) {
+      return hasNote ? reminder.note! : 'Đã đến giờ: ${reminder.title}';
+    }
+    final baseNote = hasNote
+        ? reminder.note!.trim()
+        : 'Đã đến giờ uống thuốc: ${reminder.title}';
+    if (entry.isNagFollowUp && entry.nagIndex != null) {
+      return '$baseNote (Nhắc lại lần ${entry.nagIndex} · mỗi ${AppLimits.medicationNagIntervalMinutes} phút)';
+    }
+    return baseNote;
+  }
+
   @override
   Future<void> scheduleReminder(Reminder reminder) async {
     await init();
@@ -212,15 +348,20 @@ class NotificationSchedulerImpl implements NotificationScheduler {
     for (final entry in entries) {
       await _zonedScheduleWithFallback(
         id: entry.notificationId,
-        title: reminder.title,
-        body: (reminder.note != null && reminder.note!.isNotEmpty)
-            ? reminder.note
-            : 'Đã đến giờ: ${reminder.title}',
+        title: _titleForEntry(entry),
+        body: _bodyForEntry(entry),
         scheduledDate: entry.scheduledDate,
         notificationDetails: _detailsForCategory(reminder.category.name),
         androidScheduleMode: scheduleMode,
         matchDateTimeComponents: entry.matchComponents,
-        payload: 'reminder:$id:${reminder.category.name}:${reminder.title}',
+        payload: _buildPayload(
+          reminderId: id,
+          categoryId: reminder.category.name,
+          title: reminder.title,
+          body: reminder.category == ReminderCategory.medication
+              ? reminder.note
+              : null,
+        ),
       );
     }
   }
@@ -230,6 +371,71 @@ class NotificationSchedulerImpl implements NotificationScheduler {
     for (var slot = 0; slot < AppLimits.slotsPerReminder; slot++) {
       await _plugin.cancel(
         id: TimeUtils.notificationIdFor(reminderId, slot),
+      );
+    }
+  }
+
+  @override
+  Future<void> cancelMedicationNagChain(int reminderId) async {
+    await init();
+    final endSlot =
+        AppLimits.medicationNagSlotStart + AppLimits.medicationNagCountAndroid;
+    for (var slot = AppLimits.medicationNagSlotStart; slot < endSlot; slot++) {
+      await _plugin.cancel(
+        id: TimeUtils.notificationIdFor(reminderId, slot),
+      );
+    }
+    await _plugin.cancel(
+      id: TimeUtils.notificationIdFor(reminderId, AppLimits.snoozeSlot),
+    );
+  }
+
+  @override
+  Future<void> scheduleMedicationNagChain({
+    required int reminderId,
+    required String title,
+    String? body,
+    int intervalMinutes = AppLimits.medicationNagIntervalMinutes,
+    int? repeatCount,
+  }) async {
+    await init();
+    await cancelMedicationNagChain(reminderId);
+
+    final count = repeatCount ??
+        (_isApplePlatform
+            ? AppLimits.medicationNagCountIos
+            : AppLimits.medicationNagCountAndroid);
+    final scheduleMode = await _resolveScheduleMode();
+    final now = _nowProvider();
+    final details = _detailsForCategory(NotificationChannelConfig.medicationId);
+    final payload = _buildPayload(
+      reminderId: reminderId,
+      categoryId: ReminderCategory.medication.name,
+      title: title,
+      body: body,
+    );
+    final trimmedNote = body?.trim();
+    final notePrefix =
+        (trimmedNote != null && trimmedNote.isNotEmpty) ? '$trimmedNote ' : '';
+
+    for (var i = 0; i < count; i++) {
+      final scheduledDate = tz.TZDateTime.from(
+        now.add(Duration(minutes: intervalMinutes * (i + 1))),
+        tz.local,
+      );
+      final notificationId = TimeUtils.notificationIdFor(
+        reminderId,
+        AppLimits.medicationNagSlotStart + i,
+      );
+      await _zonedScheduleWithFallback(
+        id: notificationId,
+        title: 'Uống thuốc! Uống thuốc! — $title',
+        body:
+            '$notePrefix(Nhắc lại lần ${i + 1} · mỗi $intervalMinutes phút)',
+        scheduledDate: scheduledDate,
+        notificationDetails: details,
+        androidScheduleMode: scheduleMode,
+        payload: payload,
       );
     }
   }
@@ -249,26 +455,29 @@ class NotificationSchedulerImpl implements NotificationScheduler {
       allEntries.addAll(buildScheduleEntries(reminder, now: now));
     }
 
-    allEntries.sort((a, b) => a.scheduledDate.compareTo(b.scheduledDate));
-    final isApple = defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.macOS;
-    final entriesToSchedule = isApple
-        ? allEntries.take(AppLimits.maxScheduledWindowNotifications)
-        : allEntries;
+    final entriesToSchedule = _isApplePlatform
+        ? prioritizeEntriesForApple(allEntries)
+        : (List<_ScheduledEntry>.from(allEntries)
+          ..sort((a, b) => a.scheduledDate.compareTo(b.scheduledDate)));
 
     for (final entry in entriesToSchedule) {
+      final reminder = entry.reminder;
       await _zonedScheduleWithFallback(
         id: entry.notificationId,
-        title: entry.reminder.title,
-        body: (entry.reminder.note != null && entry.reminder.note!.isNotEmpty)
-            ? entry.reminder.note
-            : 'Đã đến giờ: ${entry.reminder.title}',
+        title: _titleForEntry(entry),
+        body: _bodyForEntry(entry),
         scheduledDate: entry.scheduledDate,
-        notificationDetails: _detailsForCategory(entry.reminder.category.name),
+        notificationDetails: _detailsForCategory(reminder.category.name),
         androidScheduleMode: scheduleMode,
         matchDateTimeComponents: entry.matchComponents,
-        payload:
-            'reminder:${entry.reminder.id}:${entry.reminder.category.name}:${entry.reminder.title}',
+        payload: _buildPayload(
+          reminderId: reminder.id!,
+          categoryId: reminder.category.name,
+          title: reminder.title,
+          body: reminder.category == ReminderCategory.medication
+              ? reminder.note
+              : null,
+        ),
       );
     }
   }
@@ -375,8 +584,56 @@ class NotificationSchedulerImpl implements NotificationScheduler {
         : AndroidScheduleMode.inexactAllowWhileIdle;
   }
 
+  @visibleForTesting
+  List<ScheduledNotificationSpec> prioritizeEntriesForApple(
+    List<ScheduledNotificationSpec> allEntries, {
+    int maxSlots = AppLimits.maxIosScheduledNotifications,
+    bool Function(ScheduledNotificationSpec entry)? isMedicationOverride,
+  }) {
+    final isMedication = isMedicationOverride ??
+        (entry) => entry.reminder.category == ReminderCategory.medication;
+
+    final medicationBaseEntries = <ScheduledNotificationSpec>[];
+    final medicationNagEntries = <ScheduledNotificationSpec>[];
+    final otherEntries = <ScheduledNotificationSpec>[];
+    for (final entry in allEntries) {
+      if (isMedication(entry)) {
+        if (entry.isNagFollowUp) {
+          medicationNagEntries.add(entry);
+        } else {
+          medicationBaseEntries.add(entry);
+        }
+      } else {
+        otherEntries.add(entry);
+      }
+    }
+
+    medicationBaseEntries
+        .sort((a, b) => a.scheduledDate.compareTo(b.scheduledDate));
+    medicationNagEntries
+        .sort((a, b) => a.scheduledDate.compareTo(b.scheduledDate));
+    otherEntries.sort((a, b) => a.scheduledDate.compareTo(b.scheduledDate));
+
+    return <ScheduledNotificationSpec>[
+      ...medicationBaseEntries,
+      ...medicationNagEntries,
+      ...otherEntries,
+    ].take(maxSlots).toList(growable: false);
+  }
+
+  @visibleForTesting
+  NotificationDetails detailsForCategory(String categoryId) =>
+      _detailsForCategory(categoryId);
+
   NotificationDetails _detailsForCategory(String categoryId) {
+    final isMedication = categoryId == NotificationChannelConfig.medicationId ||
+        categoryId == ReminderCategory.medication.name;
     final (channelId, channelName, channelDesc) = switch (categoryId) {
+      NotificationChannelConfig.medicationId || 'medication' => (
+        NotificationChannelConfig.medicationId,
+        NotificationChannelConfig.medicationName,
+        NotificationChannelConfig.medicationDescription,
+      ),
       NotificationChannelConfig.mealId => (
         NotificationChannelConfig.mealId,
         NotificationChannelConfig.mealName,
@@ -404,19 +661,50 @@ class NotificationSchedulerImpl implements NotificationScheduler {
         channelId,
         channelName,
         channelDescription: channelDesc,
-        importance: Importance.high,
-        priority: Priority.high,
+        importance: isMedication ? Importance.max : Importance.high,
+        priority: isMedication ? Priority.max : Priority.high,
         icon: 'ic_notification',
-        actions: const [
-          AndroidNotificationAction(
-            snoozeActionId,
-            'Hoãn 10 phút',
-            showsUserInterface: false,
-            cancelNotification: true,
-          ),
-        ],
+        playSound: true,
+        sound: isMedication
+            ? const RawResourceAndroidNotificationSound(
+                NotificationChannelConfig.medicationSoundRaw,
+              )
+            : null,
+        actions: isMedication
+            ? const [
+                AndroidNotificationAction(
+                  markDoneActionId,
+                  'Đã uống xong',
+                  showsUserInterface: false,
+                  cancelNotification: true,
+                ),
+                AndroidNotificationAction(
+                  snooze5mActionId,
+                  'Uống sau (mỗi 5p)',
+                  showsUserInterface: false,
+                  cancelNotification: true,
+                ),
+              ]
+            : const [
+                AndroidNotificationAction(
+                  snoozeActionId,
+                  'Hoãn 10 phút',
+                  showsUserInterface: false,
+                  cancelNotification: true,
+                ),
+              ],
       ),
-      iOS: const DarwinNotificationDetails(),
+      iOS: DarwinNotificationDetails(
+        categoryIdentifier:
+            isMedication ? iosMedicationCategoryId : iosReminderCategoryId,
+        sound: isMedication ? NotificationChannelConfig.medicationSoundIos : null,
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+        interruptionLevel: isMedication
+            ? InterruptionLevel.timeSensitive
+            : InterruptionLevel.active,
+      ),
     );
   }
 
@@ -424,9 +712,12 @@ class NotificationSchedulerImpl implements NotificationScheduler {
   List<ScheduledNotificationSpec> buildScheduleEntries(
     Reminder reminder, {
     required tz.TZDateTime now,
+    int? medicationNagCount,
   }) {
     final reminderId = reminder.id;
     if (reminderId == null) return const [];
+
+    final baseEntries = <_ScheduledEntry>[];
 
     switch (reminder.repeat) {
       case RepeatType.once:
@@ -437,17 +728,17 @@ class NotificationSchedulerImpl implements NotificationScheduler {
           location: now.location,
         );
         if (dt == null || !dt.isAfter(now)) return const [];
-        return [
+        baseEntries.add(
           _ScheduledEntry(
             reminder: reminder,
             notificationId: TimeUtils.notificationIdFor(reminderId, 0),
             scheduledDate: dt,
             matchComponents: null,
           ),
-        ];
+        );
 
       case RepeatType.daily:
-        return [
+        baseEntries.add(
           _ScheduledEntry(
             reminder: reminder,
             notificationId: TimeUtils.notificationIdFor(reminderId, 0),
@@ -459,14 +750,13 @@ class NotificationSchedulerImpl implements NotificationScheduler {
             ),
             matchComponents: DateTimeComponents.time,
           ),
-        ];
+        );
 
       case RepeatType.weekly:
-        final entries = <_ScheduledEntry>[];
         for (var bit = 0; bit < 7; bit++) {
           if ((reminder.weekdaysMask & (1 << bit)) == 0) continue;
           final weekday = bit + 1;
-          entries.add(
+          baseEntries.add(
             _ScheduledEntry(
               reminder: reminder,
               notificationId: TimeUtils.notificationIdFor(reminderId, weekday),
@@ -481,7 +771,6 @@ class NotificationSchedulerImpl implements NotificationScheduler {
             ),
           );
         }
-        return entries;
 
       case RepeatType.interval:
         final intervalMin = reminder.intervalMinutes;
@@ -497,10 +786,9 @@ class NotificationSchedulerImpl implements NotificationScheduler {
           endMinute: endMinute,
           intervalMinutes: intervalMin,
         );
-        final entries = <_ScheduledEntry>[];
         for (var i = 0; i < slots.length; i++) {
           final slot = slots[i];
-          entries.add(
+          baseEntries.add(
             _ScheduledEntry(
               reminder: reminder,
               notificationId: TimeUtils.notificationIdFor(
@@ -517,8 +805,40 @@ class NotificationSchedulerImpl implements NotificationScheduler {
             ),
           );
         }
-        return entries;
     }
+
+    if (reminder.category != ReminderCategory.medication ||
+        baseEntries.isEmpty) {
+      return baseEntries;
+    }
+
+    final earliestBaseDate = baseEntries
+        .map((e) => e.scheduledDate)
+        .reduce((a, b) => a.isBefore(b) ? a : b);
+    final nagCount = medicationNagCount ??
+        (_isApplePlatform
+            ? AppLimits.medicationNagCountIos
+            : AppLimits.medicationNagCountAndroid);
+
+    for (var i = 0; i < nagCount; i++) {
+      baseEntries.add(
+        _ScheduledEntry(
+          reminder: reminder,
+          notificationId: TimeUtils.notificationIdFor(
+            reminderId,
+            AppLimits.medicationNagSlotStart + i,
+          ),
+          scheduledDate: earliestBaseDate.add(
+            Duration(minutes: AppLimits.medicationNagIntervalMinutes * (i + 1)),
+          ),
+          matchComponents: null,
+          isNagFollowUp: true,
+          nagIndex: i + 1,
+        ),
+      );
+    }
+
+    return baseEntries;
   }
 }
 
@@ -528,12 +848,16 @@ class ScheduledNotificationSpec {
     required this.notificationId,
     required this.scheduledDate,
     required this.matchComponents,
+    this.isNagFollowUp = false,
+    this.nagIndex,
   });
 
   final Reminder reminder;
   final int notificationId;
   final tz.TZDateTime scheduledDate;
   final DateTimeComponents? matchComponents;
+  final bool isNagFollowUp;
+  final int? nagIndex;
 }
 
 typedef _ScheduledEntry = ScheduledNotificationSpec;

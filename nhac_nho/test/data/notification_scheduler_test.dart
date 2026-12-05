@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:nhac_nho/core/constants.dart';
 import 'package:nhac_nho/data/notification_scheduler_impl.dart';
+import 'package:nhac_nho/domain/entities/completion_log.dart';
 import 'package:nhac_nho/domain/entities/reminder.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -103,9 +105,47 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  test('init tạo đủ 4 notification channels', () async {
+  test('init tạo đủ 5 notification channels (bao gồm medication) và đăng ký iOS category', () async {
     await scheduler.init();
-    verify(() => mockAndroidPlugin.createNotificationChannel(any())).called(4);
+    verify(() => mockAndroidPlugin.createNotificationChannel(any())).called(5);
+
+    final captured = verify(
+      () => mockPlugin.initialize(
+        settings: captureAny(named: 'settings'),
+        onDidReceiveNotificationResponse: any(
+          named: 'onDidReceiveNotificationResponse',
+        ),
+        onDidReceiveBackgroundNotificationResponse: any(
+          named: 'onDidReceiveBackgroundNotificationResponse',
+        ),
+      ),
+    ).captured;
+
+    final initSettings = captured.single as InitializationSettings;
+    final categories = initSettings.iOS?.notificationCategories ?? const [];
+    expect(categories, hasLength(2));
+    expect(
+      categories[0].identifier,
+      NotificationSchedulerImpl.iosReminderCategoryId,
+    );
+    expect(
+      categories[0].actions.map((a) => a.identifier).toList(),
+      [
+        NotificationSchedulerImpl.markDoneActionId,
+        NotificationSchedulerImpl.snoozeActionId,
+      ],
+    );
+    expect(
+      categories[1].identifier,
+      NotificationSchedulerImpl.iosMedicationCategoryId,
+    );
+    expect(
+      categories[1].actions.map((a) => a.identifier).toList(),
+      [
+        NotificationSchedulerImpl.markDoneActionId,
+        NotificationSchedulerImpl.snooze5mActionId,
+      ],
+    );
   });
 
   test('scheduleReminder kiểu daily dùng slot 0 và matchDateTimeComponents.time', () async {
@@ -371,5 +411,335 @@ void main() {
         payload: 'reminder:9999:hydration:Kiểm tra chuông',
       ),
     ).called(1);
+  });
+
+  test('detailsForCategory thiết lập timeSensitive & custom voice cho medication và active cho nhóm khác trên iOS', () {
+    final medDetails =
+        scheduler.detailsForCategory(NotificationChannelConfig.medicationId);
+    expect(medDetails.android?.channelId, NotificationChannelConfig.medicationId);
+    expect(medDetails.android?.importance, Importance.max);
+    expect(medDetails.android?.playSound, isTrue);
+    expect(
+      medDetails.android?.sound,
+      isA<RawResourceAndroidNotificationSound>().having(
+        (s) => s.sound,
+        'sound',
+        NotificationChannelConfig.medicationSoundRaw,
+      ),
+    );
+    expect(
+      medDetails.android?.actions?.map((a) => a.id).toList(),
+      [
+        NotificationSchedulerImpl.markDoneActionId,
+        NotificationSchedulerImpl.snooze5mActionId,
+      ],
+    );
+    expect(
+      medDetails.iOS?.categoryIdentifier,
+      NotificationSchedulerImpl.iosMedicationCategoryId,
+    );
+    expect(medDetails.iOS?.sound, NotificationChannelConfig.medicationSoundIos);
+    expect(medDetails.iOS?.presentAlert, isTrue);
+    expect(medDetails.iOS?.presentBadge, isTrue);
+    expect(medDetails.iOS?.presentSound, isTrue);
+    expect(medDetails.iOS?.interruptionLevel, InterruptionLevel.timeSensitive);
+
+    // Chấp nhận cả enum name 'medication'
+    final medByEnumName =
+        scheduler.detailsForCategory(ReminderCategory.medication.name);
+    expect(medByEnumName.android?.channelId, NotificationChannelConfig.medicationId);
+    expect(medByEnumName.iOS?.sound, NotificationChannelConfig.medicationSoundIos);
+
+    final waterDetails =
+        scheduler.detailsForCategory(NotificationChannelConfig.hydrationId);
+    expect(
+      waterDetails.iOS?.categoryIdentifier,
+      NotificationSchedulerImpl.iosReminderCategoryId,
+    );
+    expect(waterDetails.iOS?.interruptionLevel, InterruptionLevel.active);
+  });
+
+  test('prioritizeEntriesForApple giữ lịch uống thuốc trước các slot interval vượt quá giới hạn 60 trên iOS', () {
+    final location = tz.getLocation('Asia/Ho_Chi_Minh');
+    final baseTime = tz.TZDateTime(location, 2026, 11, 17, 7, 0);
+
+    // 65 slot uống nước định kỳ diễn ra sớm trong ngày (07:05 .. 17:45)
+    final entries = <ScheduledNotificationSpec>[
+      for (var i = 0; i < 65; i++)
+        ScheduledNotificationSpec(
+          reminder: Reminder(
+            id: 100 + i,
+            title: 'Uống nước #$i',
+            category: ReminderCategory.hydration,
+            isRoutine: true,
+            hour: 7,
+            minute: 0,
+            repeat: RepeatType.interval,
+            createdAt: '2026-11-17T00:00:00Z',
+          ),
+          notificationId: (100 + i) * 100,
+          scheduledDate: baseTime.add(Duration(minutes: 5 + i * 10)),
+          matchComponents: DateTimeComponents.time,
+        ),
+    ];
+
+    // 2 lịch uống thuốc tối muộn (21:00 và 22:00) — muộn hơn tất cả 65 slot nước
+    final med1 = ScheduledNotificationSpec(
+      reminder: const Reminder(
+        id: 901,
+        title: 'Thuốc huyết áp tối',
+        category: ReminderCategory.task,
+        isRoutine: true,
+        hour: 21,
+        minute: 0,
+        repeat: RepeatType.daily,
+        createdAt: '2026-11-17T00:00:00Z',
+      ),
+      notificationId: 90100,
+      scheduledDate: tz.TZDateTime(location, 2026, 11, 17, 21, 0),
+      matchComponents: DateTimeComponents.time,
+    );
+    final med2 = ScheduledNotificationSpec(
+      reminder: const Reminder(
+        id: 902,
+        title: 'Vitamin D3',
+        category: ReminderCategory.task,
+        isRoutine: true,
+        hour: 22,
+        minute: 0,
+        repeat: RepeatType.daily,
+        createdAt: '2026-11-17T00:00:00Z',
+      ),
+      notificationId: 90200,
+      scheduledDate: tz.TZDateTime(location, 2026, 11, 17, 22, 0),
+      matchComponents: DateTimeComponents.time,
+    );
+    entries.addAll([med2, med1]);
+
+    final prioritized = scheduler.prioritizeEntriesForApple(
+      entries,
+      isMedicationOverride: (entry) =>
+          entry.reminder.id == 901 || entry.reminder.id == 902,
+    );
+
+    expect(prioritized, hasLength(AppLimits.maxIosScheduledNotifications));
+    expect(prioritized[0].notificationId, 90100);
+    expect(prioritized[1].notificationId, 90200);
+    // 58 slot uống nước sớm nhất vẫn được giữ lại theo thứ tự thời gian
+    expect(prioritized[2].notificationId, 10000);
+    expect(prioritized.last.notificationId, (100 + 57) * 100);
+  });
+
+  test('rescheduleAll trên iOS giới hạn tối đa 60 thông báo trong sliding window', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+
+    // 4 nhắc interval × 20 slot mỗi nhắc = 80 thông báo tổng cộng
+    final reminders = [
+      for (var i = 1; i <= 4; i++)
+        Reminder(
+          id: i,
+          title: 'Uống nước $i',
+          category: ReminderCategory.hydration,
+          isRoutine: true,
+          hour: 8,
+          minute: 0,
+          repeat: RepeatType.interval,
+          intervalMinutes: 30,
+          endHour: 22,
+          endMinute: 0,
+          createdAt: '2026-11-17T00:00:00Z',
+        ),
+    ];
+
+    await scheduler.rescheduleAll(reminders);
+
+    verify(
+      () => mockPlugin.zonedSchedule(
+        id: any(named: 'id'),
+        title: any(named: 'title'),
+        body: any(named: 'body'),
+        scheduledDate: any(named: 'scheduledDate'),
+        notificationDetails: any(named: 'notificationDetails'),
+        androidScheduleMode: any(named: 'androidScheduleMode'),
+        matchDateTimeComponents: any(named: 'matchDateTimeComponents'),
+        payload: any(named: 'payload'),
+      ),
+    ).called(AppLimits.maxIosScheduledNotifications);
+  });
+
+  test('State 3 (Missed): buildScheduleEntries tự gắn chuỗi nhắc mỗi 5 phút cho thuốc', () {
+    final location = tz.getLocation('Asia/Ho_Chi_Minh');
+    final now = tz.TZDateTime(location, 2026, 11, 17, 7, 0);
+    const medReminder = Reminder(
+      id: 5,
+      title: 'Paracetamol 500mg',
+      note: 'Uống sau ăn no',
+      category: ReminderCategory.medication,
+      isRoutine: true,
+      hour: 8,
+      minute: 0,
+      repeat: RepeatType.daily,
+      createdAt: '2026-11-17T00:00:00Z',
+    );
+
+    final androidEntries = scheduler.buildScheduleEntries(medReminder, now: now);
+    expect(androidEntries, hasLength(1 + AppLimits.medicationNagCountAndroid));
+    expect(androidEntries.first.isNagFollowUp, isFalse);
+    expect(androidEntries.first.notificationId, 500);
+
+    for (var i = 0; i < AppLimits.medicationNagCountAndroid; i++) {
+      final nag = androidEntries[i + 1];
+      expect(nag.isNagFollowUp, isTrue);
+      expect(nag.nagIndex, i + 1);
+      expect(nag.notificationId, 500 + AppLimits.medicationNagSlotStart + i);
+      expect(
+        nag.scheduledDate,
+        androidEntries.first.scheduledDate.add(
+          Duration(minutes: AppLimits.medicationNagIntervalMinutes * (i + 1)),
+        ),
+      );
+    }
+
+    // Trên iOS giới hạn 6 lần nhắc tiếp
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final iosEntries = scheduler.buildScheduleEntries(medReminder, now: now);
+    expect(iosEntries, hasLength(1 + AppLimits.medicationNagCountIos));
+  });
+
+  test('State 2 (Snooze 5p): scheduleMedicationNagChain hủy chuỗi cũ và đặt lịch mỗi 5 phút kèm giọng nói', () async {
+    await scheduler.scheduleMedicationNagChain(
+      reminderId: 8,
+      title: 'Thuốc huyết áp',
+      body: '1 viên sau ăn sáng',
+      repeatCount: 3,
+    );
+
+    // 12 nag slots (30..41) + 1 snooze slot (99) = 13 lần cancel
+    verify(() => mockPlugin.cancel(id: any(named: 'id'))).called(13);
+
+    for (var i = 0; i < 3; i++) {
+      final captured = verify(
+        () => mockPlugin.zonedSchedule(
+          id: 800 + AppLimits.medicationNagSlotStart + i,
+          title: 'Uống thuốc! Uống thuốc! — Thuốc huyết áp',
+          body: '1 viên sau ăn sáng (Nhắc lại lần ${i + 1} · mỗi 5 phút)',
+          scheduledDate: captureAny(named: 'scheduledDate'),
+          notificationDetails: captureAny(named: 'notificationDetails'),
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          matchDateTimeComponents: null,
+          payload: any(named: 'payload'),
+        ),
+      ).captured;
+
+      final scheduledDate = captured[0] as tz.TZDateTime;
+      final details = captured[1] as NotificationDetails;
+      expect(
+        scheduledDate.difference(
+          tz.TZDateTime(tz.getLocation('Asia/Ho_Chi_Minh'), 2026, 11, 17, 7, 0),
+        ),
+        Duration(minutes: 5 * (i + 1)),
+      );
+      expect(details.android?.channelId, NotificationChannelConfig.medicationId);
+      expect(details.iOS?.sound, NotificationChannelConfig.medicationSoundIos);
+    }
+  });
+
+  test('State 1 (Done từ màn hình khóa): handleNotificationResponse với mark_done hủy nag chain và lưu CompletionLog', () async {
+    final persisted = <CompletionLog>[];
+    final testScheduler = NotificationSchedulerImpl(
+      plugin: mockPlugin,
+      timezoneLookup: () async => 'Asia/Ho_Chi_Minh',
+      nowProvider: () => DateTime(2026, 11, 17, 8, 5),
+      completionPersister: (log) async => persisted.add(log),
+    );
+
+    await testScheduler.handleNotificationResponse(
+      const NotificationResponse(
+        notificationResponseType:
+            NotificationResponseType.selectedNotificationAction,
+        actionId: NotificationSchedulerImpl.markDoneActionId,
+        payload: 'reminder:15:medication:Vitamin D3\u001FUống sau bữa sáng',
+      ),
+    );
+
+    verify(() => mockPlugin.cancel(id: 1530)).called(1);
+    verify(() => mockPlugin.cancel(id: 1541)).called(1);
+    verify(() => mockPlugin.cancel(id: 1599)).called(1);
+    expect(persisted, hasLength(1));
+    expect(persisted.first.reminderId, 15);
+    expect(persisted.first.date, '2026-11-17');
+    expect(persisted.first.status, CompletionStatus.done);
+  });
+
+  test('handleNotificationResponse với snooze_5m kích hoạt lại chuỗi nhắc mỗi 5 phút', () async {
+    await scheduler.handleNotificationResponse(
+      const NotificationResponse(
+        notificationResponseType:
+            NotificationResponseType.selectedNotificationAction,
+        actionId: NotificationSchedulerImpl.snooze5mActionId,
+        payload: 'reminder:21:medication:Amlodipin\u001F1 viên sáng',
+      ),
+    );
+
+    verify(
+      () => mockPlugin.zonedSchedule(
+        id: 2130,
+        title: 'Uống thuốc! Uống thuốc! — Amlodipin',
+        body: '1 viên sáng (Nhắc lại lần 1 · mỗi 5 phút)',
+        scheduledDate: any(named: 'scheduledDate'),
+        notificationDetails: any(named: 'notificationDetails'),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        matchDateTimeComponents: null,
+        payload: any(named: 'payload'),
+      ),
+    ).called(1);
+  });
+
+  test('prioritizeEntriesForApple xếp thuốc gốc trước thuốc nag và các nhóm khác', () {
+    final location = tz.getLocation('Asia/Ho_Chi_Minh');
+    const med = Reminder(
+      id: 901,
+      title: 'Thuốc sáng',
+      category: ReminderCategory.medication,
+      isRoutine: true,
+      hour: 8,
+      minute: 0,
+      repeat: RepeatType.daily,
+      createdAt: '2026-11-17T00:00:00Z',
+    );
+    const other = Reminder(
+      id: 100,
+      title: 'Uống nước',
+      category: ReminderCategory.hydration,
+      isRoutine: true,
+      hour: 7,
+      minute: 30,
+      repeat: RepeatType.daily,
+      createdAt: '2026-11-17T00:00:00Z',
+    );
+
+    final baseMed = ScheduledNotificationSpec(
+      reminder: med,
+      notificationId: 90100,
+      scheduledDate: tz.TZDateTime(location, 2026, 11, 17, 8, 0),
+      matchComponents: DateTimeComponents.time,
+    );
+    final nagMed = ScheduledNotificationSpec(
+      reminder: med,
+      notificationId: 90130,
+      scheduledDate: tz.TZDateTime(location, 2026, 11, 17, 8, 5),
+      matchComponents: null,
+      isNagFollowUp: true,
+      nagIndex: 1,
+    );
+    final water = ScheduledNotificationSpec(
+      reminder: other,
+      notificationId: 10000,
+      scheduledDate: tz.TZDateTime(location, 2026, 11, 17, 7, 30),
+      matchComponents: DateTimeComponents.time,
+    );
+
+    final result = scheduler.prioritizeEntriesForApple([water, nagMed, baseMed]);
+    expect(result.map((e) => e.notificationId).toList(), [90100, 90130, 10000]);
   });
 }

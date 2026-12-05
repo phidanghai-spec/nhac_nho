@@ -4,7 +4,8 @@ enum ReminderCategory {
   task,
   meal,
   hydration,
-  sleep;
+  sleep,
+  medication;
 
   static ReminderCategory fromString(String value) {
     return ReminderCategory.values.firstWhere(
@@ -46,6 +47,8 @@ class Reminder {
     this.date,
     this.enabled = true,
     required this.createdAt,
+    this.medicationId,
+    this.mealTiming,
   });
 
   final int? id;
@@ -70,6 +73,8 @@ class Reminder {
   final String? date;
   final bool enabled;
   final String createdAt;
+  final int? medicationId;
+  final String? mealTiming;
 
   Reminder copyWith({
     int? id,
@@ -94,6 +99,10 @@ class Reminder {
     bool clearDate = false,
     bool? enabled,
     String? createdAt,
+    int? medicationId,
+    bool clearMedicationId = false,
+    String? mealTiming,
+    bool clearMealTiming = false,
   }) {
     return Reminder(
       id: clearId ? null : (id ?? this.id),
@@ -114,6 +123,9 @@ class Reminder {
       date: clearDate ? null : (date ?? this.date),
       enabled: enabled ?? this.enabled,
       createdAt: createdAt ?? this.createdAt,
+      medicationId:
+          clearMedicationId ? null : (medicationId ?? this.medicationId),
+      mealTiming: clearMealTiming ? null : (mealTiming ?? this.mealTiming),
     );
   }
 
@@ -135,6 +147,8 @@ class Reminder {
       'date': date,
       'enabled': enabled ? 1 : 0,
       'createdAt': createdAt,
+      'medicationId': medicationId,
+      'mealTiming': mealTiming,
     };
   }
 
@@ -156,6 +170,8 @@ class Reminder {
       date: map['date'] as String?,
       enabled: (map['enabled'] as int? ?? 1) == 1,
       createdAt: map['createdAt'] as String,
+      medicationId: map['medicationId'] as int?,
+      mealTiming: map['mealTiming'] as String?,
     );
   }
 
@@ -194,7 +210,9 @@ class Reminder {
         other.weekdaysMask == weekdaysMask &&
         other.date == date &&
         other.enabled == enabled &&
-        other.createdAt == createdAt;
+        other.createdAt == createdAt &&
+        other.medicationId == medicationId &&
+        other.mealTiming == mealTiming;
   }
 
   @override
@@ -215,5 +233,7 @@ class Reminder {
     date,
     enabled,
     createdAt,
+    medicationId,
+    mealTiming,
   );
 }

@@ -173,6 +173,8 @@ class _ReminderFormScreenState extends ConsumerState<ReminderFormScreen> {
       enabled: _enabled,
       createdAt:
           widget.initialReminder?.createdAt ?? DateTime.now().toIso8601String(),
+      medicationId: widget.initialReminder?.medicationId,
+      mealTiming: widget.initialReminder?.mealTiming,
     );
 
     final controller = ref.read(reminderControllerProvider.notifier);

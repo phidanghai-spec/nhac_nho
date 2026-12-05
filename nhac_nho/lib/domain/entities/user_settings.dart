@@ -1,5 +1,31 @@
 // Entity UserSettings lưu cấu hình mặc định của người dùng.
 
+enum ExperiencePersona {
+  standard(
+    'Tiêu chuẩn',
+    'Giao diện cân bằng, đầy đủ tính năng cho mọi ngày',
+  ),
+  seniorEasy(
+    'Người lớn tuổi',
+    'Chữ to dễ đọc, tương phản cao, thao tác đơn giản',
+  ),
+  kidsFun(
+    'Trẻ em vui nhộn',
+    'Màu sắc tươi sáng, sao thưởng và nhắc giờ sinh hoạt',
+  );
+
+  const ExperiencePersona(this.displayName, this.subtitle);
+  final String displayName;
+  final String subtitle;
+
+  static ExperiencePersona fromString(String? value) {
+    return ExperiencePersona.values.firstWhere(
+      (e) => e.name == value,
+      orElse: () => ExperiencePersona.standard,
+    );
+  }
+}
+
 class UserSettings {
   const UserSettings({
     this.selectedPreset = 'office_coder',
@@ -14,6 +40,9 @@ class UserSettings {
     this.caffeineCutoffHours = 8.0,
     this.windDownMin = 45,
     this.waterIntervalMin = 120,
+    this.personaMode = ExperiencePersona.standard,
+    this.parentPin,
+    this.caregiverNote,
   });
 
   final String selectedPreset;
@@ -28,6 +57,9 @@ class UserSettings {
   final double caffeineCutoffHours;
   final int windDownMin;
   final int waterIntervalMin;
+  final ExperiencePersona personaMode;
+  final String? parentPin;
+  final String? caregiverNote;
 
   UserSettings copyWith({
     String? selectedPreset,
@@ -42,6 +74,11 @@ class UserSettings {
     double? caffeineCutoffHours,
     int? windDownMin,
     int? waterIntervalMin,
+    ExperiencePersona? personaMode,
+    String? parentPin,
+    bool clearParentPin = false,
+    String? caregiverNote,
+    bool clearCaregiverNote = false,
   }) {
     return UserSettings(
       selectedPreset: selectedPreset ?? this.selectedPreset,
@@ -56,6 +93,10 @@ class UserSettings {
       caffeineCutoffHours: caffeineCutoffHours ?? this.caffeineCutoffHours,
       windDownMin: windDownMin ?? this.windDownMin,
       waterIntervalMin: waterIntervalMin ?? this.waterIntervalMin,
+      personaMode: personaMode ?? this.personaMode,
+      parentPin: clearParentPin ? null : (parentPin ?? this.parentPin),
+      caregiverNote:
+          clearCaregiverNote ? null : (caregiverNote ?? this.caregiverNote),
     );
   }
 
@@ -73,6 +114,9 @@ class UserSettings {
       'caffeineCutoffHours': caffeineCutoffHours,
       'windDownMin': windDownMin,
       'waterIntervalMin': waterIntervalMin,
+      'personaMode': personaMode.name,
+      'parentPin': parentPin,
+      'caregiverNote': caregiverNote,
     };
   }
 
@@ -91,6 +135,9 @@ class UserSettings {
           (map['caffeineCutoffHours'] as num?)?.toDouble() ?? 8.0,
       windDownMin: map['windDownMin'] as int? ?? 45,
       waterIntervalMin: map['waterIntervalMin'] as int? ?? 120,
+      personaMode: ExperiencePersona.fromString(map['personaMode'] as String?),
+      parentPin: map['parentPin'] as String?,
+      caregiverNote: map['caregiverNote'] as String?,
     );
   }
 
@@ -109,7 +156,10 @@ class UserSettings {
         other.dinnerCutoffHours == dinnerCutoffHours &&
         other.caffeineCutoffHours == caffeineCutoffHours &&
         other.windDownMin == windDownMin &&
-        other.waterIntervalMin == waterIntervalMin;
+        other.waterIntervalMin == waterIntervalMin &&
+        other.personaMode == personaMode &&
+        other.parentPin == parentPin &&
+        other.caregiverNote == caregiverNote;
   }
 
   @override
@@ -126,5 +176,8 @@ class UserSettings {
     caffeineCutoffHours,
     windDownMin,
     waterIntervalMin,
+    personaMode,
+    parentPin,
+    caregiverNote,
   );
 }

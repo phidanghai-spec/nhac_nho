@@ -10,7 +10,9 @@ enum PresetId {
   modelAesthetic('model_aesthetic', 'Người mẫu / Giữ dáng / Sự kiện'),
   homemakerParent('homemaker_parent', 'Nội trợ / Chăm sóc gia đình'),
   activeWorker('active_worker', 'Tài xế / Lao động thể chất'),
-  seniorHealth('senior_health', 'Người lớn tuổi / Dưỡng sinh');
+  seniorHealth('senior_health', 'Người lớn tuổi / Dưỡng sinh'),
+  kidsPrimary('kids_primary', 'Trẻ tiểu học (6–11 tuổi)'),
+  kidsTeen('kids_teen', 'Thiếu niên (12–15 tuổi)');
 
   const PresetId(this.id, this.displayName);
   final String id;

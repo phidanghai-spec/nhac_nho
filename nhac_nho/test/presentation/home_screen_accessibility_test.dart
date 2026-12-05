@@ -11,6 +11,7 @@ import 'package:nhac_nho/application/providers.dart';
 import 'package:nhac_nho/domain/entities/body_profile.dart';
 import 'package:nhac_nho/domain/entities/reminder.dart';
 import 'package:nhac_nho/domain/entities/user_settings.dart';
+import 'package:nhac_nho/domain/repositories/medication_repository.dart';
 import 'package:nhac_nho/domain/repositories/reminder_repository.dart';
 import 'package:nhac_nho/domain/repositories/settings_repository.dart';
 import 'package:nhac_nho/domain/services/notification_scheduler.dart';
@@ -20,6 +21,8 @@ import 'package:nhac_nho/presentation/screens/stats_screen.dart';
 import 'package:nhac_nho/presentation/theme/app_theme.dart';
 
 class MockReminderRepository extends Mock implements ReminderRepository {}
+
+class MockMedicationRepository extends Mock implements MedicationRepository {}
 
 class MockSettingsRepository extends Mock implements SettingsRepository {}
 
@@ -76,8 +79,11 @@ void main() {
     required Brightness brightness,
   }) async {
     final reminderRepo = MockReminderRepository();
+    final medRepo = MockMedicationRepository();
     final settingsRepo = MockSettingsRepository();
     final scheduler = MockNotificationScheduler();
+
+    when(() => medRepo.getAll()).thenAnswer((_) async => []);
 
     when(() => reminderRepo.getAllReminders())
         .thenAnswer((_) async => sampleReminders);
@@ -107,6 +113,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           reminderRepositoryProvider.overrideWithValue(reminderRepo),
+          medicationRepositoryProvider.overrideWithValue(medRepo),
           settingsRepositoryProvider.overrideWithValue(settingsRepo),
           notificationSchedulerProvider.overrideWithValue(scheduler),
         ],
@@ -162,8 +169,11 @@ void main() {
 
   testWidgets('StatsScreen và SleepPlannerScreen không overflow với textScaler = 2.0 và highContrast', (tester) async {
     final reminderRepo = MockReminderRepository();
+    final medRepo = MockMedicationRepository();
     final settingsRepo = MockSettingsRepository();
     final scheduler = MockNotificationScheduler();
+
+    when(() => medRepo.getAll()).thenAnswer((_) async => []);
 
     when(() => reminderRepo.getAllReminders())
         .thenAnswer((_) async => sampleReminders);
@@ -193,6 +203,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           reminderRepositoryProvider.overrideWithValue(reminderRepo),
+          medicationRepositoryProvider.overrideWithValue(medRepo),
           settingsRepositoryProvider.overrideWithValue(settingsRepo),
           notificationSchedulerProvider.overrideWithValue(scheduler),
         ],
@@ -217,6 +228,7 @@ void main() {
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           reminderRepositoryProvider.overrideWithValue(reminderRepo),
+          medicationRepositoryProvider.overrideWithValue(medRepo),
           settingsRepositoryProvider.overrideWithValue(settingsRepo),
           notificationSchedulerProvider.overrideWithValue(scheduler),
         ],

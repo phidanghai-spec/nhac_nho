@@ -6,12 +6,14 @@ import 'package:mocktail/mocktail.dart';
 import 'package:nhac_nho/application/providers.dart';
 import 'package:nhac_nho/domain/entities/body_profile.dart';
 import 'package:nhac_nho/domain/entities/completion_log.dart';
+import 'package:nhac_nho/domain/entities/medication_item.dart';
 import 'package:nhac_nho/domain/entities/preset_profile.dart';
 import 'package:nhac_nho/domain/entities/reminder.dart';
 import 'package:nhac_nho/domain/entities/user_settings.dart';
 import 'package:nhac_nho/domain/entities/user_task_input.dart';
 import 'package:nhac_nho/domain/logic/adaptive_food_catalog.dart';
 import 'package:nhac_nho/domain/logic/universal_day_scheduler.dart';
+import 'package:nhac_nho/domain/repositories/medication_repository.dart';
 import 'package:nhac_nho/domain/repositories/reminder_repository.dart';
 import 'package:nhac_nho/domain/repositories/settings_repository.dart';
 import 'package:nhac_nho/domain/services/notification_scheduler.dart';
@@ -21,6 +23,8 @@ class MockReminderRepository extends Mock implements ReminderRepository {}
 class MockSettingsRepository extends Mock implements SettingsRepository {}
 
 class MockNotificationScheduler extends Mock implements NotificationScheduler {}
+
+class MockMedicationRepository extends Mock implements MedicationRepository {}
 
 void main() {
   setUpAll(() {
@@ -43,6 +47,15 @@ void main() {
         date: '2026-11-17',
         status: CompletionStatus.done,
         completedAt: '2026-11-17T08:00:00Z',
+      ),
+    );
+    registerFallbackValue(
+      const MedicationItem(
+        name: 'fallback med',
+        dosageText: '1 viên',
+        hour: 7,
+        minute: 30,
+        createdAt: '2026-11-17T00:00:00Z',
       ),
     );
   });
@@ -86,6 +99,17 @@ void main() {
     when(() => scheduler.requestPermissions()).thenAnswer((_) async => true);
     when(() => scheduler.rescheduleAll(any())).thenAnswer((_) async {});
     when(() => scheduler.cancelReminder(any())).thenAnswer((_) async {});
+    when(() => scheduler.cancelMedicationNagChain(any()))
+        .thenAnswer((_) async {});
+    when(
+      () => scheduler.scheduleMedicationNagChain(
+        reminderId: any(named: 'reminderId'),
+        title: any(named: 'title'),
+        body: any(named: 'body'),
+        intervalMinutes: any(named: 'intervalMinutes'),
+        repeatCount: any(named: 'repeatCount'),
+      ),
+    ).thenAnswer((_) async {});
 
     container = ProviderContainer(
       overrides: [
@@ -266,5 +290,166 @@ void main() {
         await rolloverContainer.read(yesterdayIncompleteTasksProvider.future);
     expect(result.length, 1);
     expect(result.first.title, 'Gửi báo cáo tuần');
+  });
+
+  test('medicationListProvider tự tạo/cập nhật/xóa Reminder liên kết và markStatus trừ/hoàn liều', () async {
+    final medRepo = MockMedicationRepository();
+    when(() => medRepo.getAll()).thenAnswer((_) async => []);
+    when(() => medRepo.insert(any())).thenAnswer((_) async => 55);
+    when(() => medRepo.update(any())).thenAnswer((_) async {});
+    when(() => medRepo.delete(any())).thenAnswer((_) async {});
+    when(() => medRepo.adjustStock(any(), any())).thenAnswer((_) async {});
+    when(() => reminderRepo.deleteCompletionLogForDate(any(), any()))
+        .thenAnswer((_) async {});
+
+    final medContainer = ProviderContainer(
+      overrides: [
+        reminderRepositoryProvider.overrideWithValue(reminderRepo),
+        medicationRepositoryProvider.overrideWithValue(medRepo),
+        settingsRepositoryProvider.overrideWithValue(settingsRepo),
+        notificationSchedulerProvider.overrideWithValue(scheduler),
+      ],
+    );
+    addTearDown(medContainer.dispose);
+
+    await medContainer.read(reminderControllerProvider.future);
+    await medContainer.read(medicationListProvider.future);
+
+    final medController = medContainer.read(medicationListProvider.notifier);
+    const med = MedicationItem(
+      name: 'Omega 3',
+      dosageText: '1 viên',
+      hour: 7,
+      minute: 30,
+      remainingDoses: 10,
+      createdAt: '2026-11-18T06:00:00Z',
+    );
+    final newMedId = await medController.addMedication(med);
+    expect(newMedId, 55);
+    verify(() => medRepo.insert(med)).called(1);
+    final insertedReminders =
+        verify(() => reminderRepo.insertReminder(captureAny())).captured;
+    final linked = insertedReminders.single as Reminder;
+    expect(linked.category, ReminderCategory.medication);
+    expect(linked.medicationId, 55);
+    verify(() => scheduler.rescheduleAll(any())).called(greaterThanOrEqualTo(1));
+
+    // Giả lập DB đã lưu reminder liên kết (id = 99, medicationId = 55)
+    final savedLinked = linked.copyWith(id: 99);
+    when(() => reminderRepo.getAllReminders())
+        .thenAnswer((_) async => [savedLinked]);
+    when(() => reminderRepo.getReminderById(99))
+        .thenAnswer((_) async => savedLinked);
+
+    final remController = medContainer.read(reminderControllerProvider.notifier);
+    final targetDate = DateTime(2026, 11, 18);
+
+    // Đánh dấu đã uống -> trừ 1 liều
+    await remController.markStatusForDate(99, CompletionStatus.done, targetDate);
+    verify(() => medRepo.adjustStock(55, -1)).called(1);
+
+    // Bỏ đánh dấu đã uống -> hoàn lại +1 liều
+    when(() => reminderRepo.getCompletionLogsByDate('2026-11-18')).thenAnswer(
+      (_) async => const [
+        CompletionLog(
+          id: 1,
+          reminderId: 99,
+          date: '2026-11-18',
+          status: CompletionStatus.done,
+          completedAt: '2026-11-18T07:35:00Z',
+        ),
+      ],
+    );
+    await remController.markStatusForDate(99, CompletionStatus.done, targetDate);
+    verify(() => medRepo.adjustStock(55, 1)).called(1);
+
+    // Xóa thuốc -> xóa luôn reminder liên kết id=99
+    await medController.deleteMedication(55);
+    verify(() => reminderRepo.deleteReminder(99)).called(1);
+    verify(() => medRepo.delete(55)).called(1);
+  });
+
+  test('State 1 & 2 trên ReminderController: Đã uống hủy nag chain hôm nay, Uống sau (5p) đặt nag chain 5 phút', () async {
+    const medReminder = Reminder(
+      id: 77,
+      title: 'Paracetamol 500mg',
+      note: 'Uống sau ăn no',
+      category: ReminderCategory.medication,
+      isRoutine: true,
+      hour: 8,
+      minute: 0,
+      repeat: RepeatType.daily,
+      createdAt: '2026-11-18T00:00:00Z',
+    );
+    when(() => reminderRepo.getAllReminders())
+        .thenAnswer((_) async => [medReminder]);
+    when(() => reminderRepo.getReminderById(77))
+        .thenAnswer((_) async => medReminder);
+
+    await container.read(reminderControllerProvider.future);
+    final controller = container.read(reminderControllerProvider.notifier);
+
+    // State 2: Uống sau (5p) -> gọi scheduleMedicationNagChain
+    await controller.snoozeMedicationEvery5Min(medReminder);
+    verify(
+      () => scheduler.scheduleMedicationNagChain(
+        reminderId: 77,
+        title: 'Paracetamol 500mg',
+        body: 'Uống sau ăn no',
+      ),
+    ).called(1);
+
+    // State 1: Đã uống hôm nay -> gọi cancelMedicationNagChain
+    await controller.markStatus(77, CompletionStatus.done);
+    verify(() => scheduler.cancelMedicationNagChain(77)).called(1);
+  });
+
+  test('completeOnboardingWithPreset lưu settings/profile, cá nhân hóa preset và rescheduleAll', () async {
+    await container.read(reminderControllerProvider.future);
+    final controller = container.read(reminderControllerProvider.notifier);
+
+    const customSettings = UserSettings(
+      wakeTime: '07:00',
+      sleepHours: 8.0,
+      breakfastTime: '07:30',
+      lunchTime: '12:30',
+      afternoonSnackTime: '16:15',
+      dinnerTime: '19:00',
+      waterIntervalMin: 90,
+    );
+    const customProfile = BodyProfile(
+      age: 26,
+      heightCm: 170,
+      weightKg: 65,
+    );
+
+    await controller.completeOnboardingWithPreset(
+      presetId: PresetId.freelancer,
+      settings: customSettings,
+      profile: customProfile,
+    );
+
+    verify(() => scheduler.requestPermissions()).called(1);
+    final savedSettings =
+        verify(() => settingsRepo.saveUserSettings(captureAny())).captured.single
+            as UserSettings;
+    expect(savedSettings.selectedPreset, PresetId.freelancer.id);
+    expect(savedSettings.breakfastTime, '07:30');
+    verify(() => settingsRepo.saveBodyProfile(customProfile)).called(1);
+
+    final replacedReminders = verify(
+      () => reminderRepo.replaceAllReminders(captureAny()),
+    ).captured.single as List<Reminder>;
+    expect(replacedReminders, isNotEmpty);
+    final breakfast = replacedReminders.firstWhere(
+      (r) =>
+          r.category == ReminderCategory.meal &&
+          r.title.toLowerCase().contains('bữa sáng'),
+    );
+    expect(breakfast.hour, 7);
+    expect(breakfast.minute, 30);
+
+    verify(() => settingsRepo.setOnboardingCompleted(true)).called(1);
+    verify(() => scheduler.rescheduleAll(any())).called(1);
   });
 }
