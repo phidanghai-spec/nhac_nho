@@ -635,7 +635,10 @@ void main() {
       final details = captured[1] as NotificationDetails;
       expect(
         scheduledDate.difference(
-          tz.TZDateTime(tz.getLocation('Asia/Ho_Chi_Minh'), 2026, 11, 17, 7, 0),
+          tz.TZDateTime.from(
+            DateTime(2026, 11, 17, 7, 0),
+            tz.getLocation('Asia/Ho_Chi_Minh'),
+          ),
         ),
         Duration(minutes: 5 * (i + 1)),
       );
