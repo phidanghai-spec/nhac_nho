@@ -119,7 +119,7 @@ class MedicationCabinetScreen extends ConsumerWidget {
                       messenger.showSnackBar(
                         const SnackBar(
                           content: Text(
-                            'Đã gửi chuông giọng nói "Uống thuốc! Uống thuốc!"',
+                            'Đang phát giọng nhắc "Uống thuốc! Uống thuốc!" (bấm Đã uống xong hoặc Uống sau 5p trên thông báo).',
                           ),
                         ),
                       );

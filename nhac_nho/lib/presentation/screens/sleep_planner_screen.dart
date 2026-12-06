@@ -11,6 +11,7 @@ import '../../core/time_utils.dart';
 import '../../domain/entities/body_profile.dart';
 import '../../domain/entities/nutrition_plan.dart';
 import '../../domain/entities/user_settings.dart';
+import '../../domain/logic/adaptive_food_catalog.dart';
 import '../../domain/logic/body_nutrition_analyzer.dart';
 import '../../domain/logic/sleep_planner.dart';
 import '../widgets/shopping_list_sheet.dart';
@@ -26,6 +27,10 @@ class _SleepPlannerScreenState extends ConsumerState<SleepPlannerScreen> {
   final _ageCtrl = TextEditingController(text: '25');
   final _heightCtrl = TextEditingController(text: '168');
   final _weightCtrl = TextEditingController(text: '62');
+  final _foodDesireCtrl = TextEditingController();
+  final _allergiesCtrl = TextEditingController();
+
+  final Map<MealSlot, int> _mealVariants = {};
 
   UserSettings? _lastSyncedSettings;
   BodyProfile? _lastSyncedProfile;
@@ -38,6 +43,8 @@ class _SleepPlannerScreenState extends ConsumerState<SleepPlannerScreen> {
     _ageCtrl.dispose();
     _heightCtrl.dispose();
     _weightCtrl.dispose();
+    _foodDesireCtrl.dispose();
+    _allergiesCtrl.dispose();
     super.dispose();
   }
 
@@ -52,6 +59,8 @@ class _SleepPlannerScreenState extends ConsumerState<SleepPlannerScreen> {
       _ageCtrl.text = profile.age.toString();
       _heightCtrl.text = profile.heightCm.toStringAsFixed(0);
       _weightCtrl.text = profile.weightKg.toStringAsFixed(1);
+      _foodDesireCtrl.text = profile.customFoodDesire;
+      _allergiesCtrl.text = profile.foodAllergies;
     }
   }
 
@@ -61,7 +70,13 @@ class _SleepPlannerScreenState extends ConsumerState<SleepPlannerScreen> {
         (double.tryParse(_heightCtrl.text.trim()) ?? _profile.heightCm).clamp(100.0, 230.0);
     final weight =
         (double.tryParse(_weightCtrl.text.trim()) ?? _profile.weightKg).clamp(30.0, 200.0);
-    return _profile.copyWith(age: age, heightCm: height, weightKg: weight);
+    return _profile.copyWith(
+      age: age,
+      heightCm: height,
+      weightKg: weight,
+      customFoodDesire: _foodDesireCtrl.text.trim(),
+      foodAllergies: _allergiesCtrl.text.trim(),
+    );
   }
 
   Future<void> _pickWakeTime() async {
@@ -177,6 +192,11 @@ class _SleepPlannerScreenState extends ConsumerState<SleepPlannerScreen> {
                 profile,
                 wakeTime: wake,
                 bedtime: initialSleep.bedtime,
+                breakfastTime: ClockTime.parse(_settings.breakfastTime),
+                lunchTime: ClockTime.parse(_settings.lunchTime),
+                afternoonSnackTime:
+                    ClockTime.parse(_settings.afternoonSnackTime),
+                dinnerTime: ClockTime.parse(_settings.dinnerTime),
               );
               final sleepPlan = SleepPlanner.calculate(
                 wakeTime: wake,
@@ -343,10 +363,38 @@ class _SleepPlannerScreenState extends ConsumerState<SleepPlannerScreen> {
                               DailyFocusMode.digestiveComfort => 'Êm bụng / Dễ tiêu',
                               DailyFocusMode.quickBudget => 'Nhanh gọn / Tiết kiệm',
                             },
-                            onSelected: (f) => setState(
-                              () => _profile = _profile.copyWith(dailyFocusMode: f),
+                            onSelected: (f) => setState(() {
+                              _profile = _profile.copyWith(dailyFocusMode: f);
+                              _mealVariants.clear();
+                            }),
+                          ),
+                          TextField(
+                            key: const Key('custom_food_desire_field'),
+                            controller: _foodDesireCtrl,
+                            onChanged: (_) => setState(() {
+                              _mealVariants.clear();
+                            }),
+                            decoration: const InputDecoration(
+                              labelText: 'Mong muốn ăn uống hôm nay',
+                              hintText:
+                                  'VD: thích món nước nóng, bún phở, ít tinh bột, hải sản...',
+                              border: OutlineInputBorder(),
                             ),
                           ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            key: const Key('food_allergies_field'),
+                            controller: _allergiesCtrl,
+                            onChanged: (_) => setState(() {
+                              _mealVariants.clear();
+                            }),
+                            decoration: const InputDecoration(
+                              labelText: 'Món kiêng / Dị ứng (nếu có)',
+                              hintText: 'VD: tôm, đậu phộng, sữa bò...',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
                           _EnumChips<WorkShift>(
                             title: 'Ca làm việc',
                             values: WorkShift.values,
@@ -461,8 +509,30 @@ class _SleepPlannerScreenState extends ConsumerState<SleepPlannerScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  ...plan.mealScheduleRecommendations.map(
-                    (meal) => Card(
+                  ...plan.mealScheduleRecommendations.map((meal) {
+                    final slot = AdaptiveFoodCatalog.inferSlotFromTitle(
+                      meal.title,
+                    );
+                    final variantIdx = _mealVariants[slot];
+                    final effectiveNote = variantIdx != null
+                        ? AdaptiveFoodCatalog.formatNote(
+                            AdaptiveFoodCatalog.swapMealOption(
+                              slot: slot,
+                              profile: profile,
+                              focusMode: profile.dailyFocusMode,
+                              variantIndex: variantIdx,
+                            ),
+                          )
+                        : meal.foodAdvice;
+                    final foodItems =
+                        AdaptiveFoodCatalog.parseFoodItemsFromNote(
+                      effectiveNote,
+                    );
+                    final advice = AdaptiveFoodCatalog.extractAdviceFromNote(
+                      effectiveNote,
+                    );
+
+                    return Card(
                       margin: const EdgeInsets.only(bottom: 10),
                       child: Padding(
                         padding: const EdgeInsets.all(14),
@@ -471,39 +541,101 @@ class _SleepPlannerScreenState extends ConsumerState<SleepPlannerScreen> {
                           children: [
                             Wrap(
                               spacing: 8,
-                              runSpacing: 4,
+                              runSpacing: 6,
+                              alignment: WrapAlignment.spaceBetween,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: theme.colorScheme.primaryContainer,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    TimeUtils.format24h(meal.hour, meal.minute),
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      color:
-                                          theme.colorScheme.onPrimaryContainer,
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            theme.colorScheme.primaryContainer,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        TimeUtils.format24h(
+                                          meal.hour,
+                                          meal.minute,
+                                        ),
+                                        style: theme.textTheme.labelLarge
+                                            ?.copyWith(
+                                          color: theme
+                                              .colorScheme.onPrimaryContainer,
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    Text(
+                                      meal.title,
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  meal.title,
-                                  style: theme.textTheme.titleMedium,
+                                TextButton.icon(
+                                  onPressed: () {
+                                    setState(() {
+                                      _mealVariants[slot] =
+                                          (_mealVariants[slot] ?? 0) + 1;
+                                    });
+                                  },
+                                  icon: const Icon(
+                                    LucideIcons.refreshCw,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Đổi món'),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 6),
-                            Text(meal.foodAdvice),
+                            if (foodItems.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: foodItems
+                                    .map(
+                                      (item) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: theme.colorScheme
+                                              .surfaceContainerHighest,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Text(
+                                          item,
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                            color: theme.colorScheme.onSurface,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ],
+                            if (advice.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(advice, style: theme.textTheme.bodySmall),
+                            ] else if (foodItems.isEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(effectiveNote),
+                            ],
                           ],
                         ),
                       ),
-                    ),
-                  ),
+                    );
+                  }),
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 48,

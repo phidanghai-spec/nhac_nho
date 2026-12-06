@@ -115,6 +115,8 @@ class BodyProfile {
     this.isGymGoer = false,
     this.workoutHour = 17,
     this.workoutMinute = 0,
+    this.customFoodDesire = '',
+    this.foodAllergies = '',
   });
 
   final int age;
@@ -130,6 +132,8 @@ class BodyProfile {
   final bool isGymGoer;
   final int workoutHour;
   final int workoutMinute;
+  final String customFoodDesire;
+  final String foodAllergies;
 
   BodyProfile copyWith({
     int? age,
@@ -145,6 +149,8 @@ class BodyProfile {
     bool? isGymGoer,
     int? workoutHour,
     int? workoutMinute,
+    String? customFoodDesire,
+    String? foodAllergies,
   }) {
     return BodyProfile(
       age: age ?? this.age,
@@ -160,6 +166,8 @@ class BodyProfile {
       isGymGoer: isGymGoer ?? this.isGymGoer,
       workoutHour: workoutHour ?? this.workoutHour,
       workoutMinute: workoutMinute ?? this.workoutMinute,
+      customFoodDesire: customFoodDesire ?? this.customFoodDesire,
+      foodAllergies: foodAllergies ?? this.foodAllergies,
     );
   }
 
@@ -178,6 +186,8 @@ class BodyProfile {
       'isGymGoer': isGymGoer,
       'workoutHour': workoutHour,
       'workoutMinute': workoutMinute,
+      'customFoodDesire': customFoodDesire,
+      'foodAllergies': foodAllergies,
     };
   }
 
@@ -204,6 +214,8 @@ class BodyProfile {
       isGymGoer: map['isGymGoer'] as bool? ?? false,
       workoutHour: map['workoutHour'] as int? ?? 17,
       workoutMinute: map['workoutMinute'] as int? ?? 0,
+      customFoodDesire: map['customFoodDesire'] as String? ?? '',
+      foodAllergies: map['foodAllergies'] as String? ?? '',
     );
   }
 
@@ -223,7 +235,9 @@ class BodyProfile {
         other.dailyFocusMode == dailyFocusMode &&
         other.isGymGoer == isGymGoer &&
         other.workoutHour == workoutHour &&
-        other.workoutMinute == workoutMinute;
+        other.workoutMinute == workoutMinute &&
+        other.customFoodDesire == customFoodDesire &&
+        other.foodAllergies == foodAllergies;
   }
 
   @override
@@ -241,5 +255,7 @@ class BodyProfile {
     isGymGoer,
     workoutHour,
     workoutMinute,
+    customFoodDesire,
+    foodAllergies,
   );
 }

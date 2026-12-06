@@ -1,6 +1,7 @@
 // Unit test cho NotificationSchedulerImpl bằng mocktail.
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -17,7 +18,11 @@ class MockFlutterLocalNotificationsPlugin extends Mock
 class MockAndroidPlugin extends Mock
     implements AndroidFlutterLocalNotificationsPlugin {}
 
+class MockIOSPlugin extends Mock
+    implements IOSFlutterLocalNotificationsPlugin {}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() {
     tz_data.initializeTimeZones();
     registerFallbackValue(
@@ -37,12 +42,14 @@ void main() {
 
   late MockFlutterLocalNotificationsPlugin mockPlugin;
   late MockAndroidPlugin mockAndroidPlugin;
+  late MockIOSPlugin mockIOSPlugin;
   late NotificationSchedulerImpl scheduler;
 
   setUp(() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     mockPlugin = MockFlutterLocalNotificationsPlugin();
     mockAndroidPlugin = MockAndroidPlugin();
+    mockIOSPlugin = MockIOSPlugin();
 
     when(
       () => mockPlugin.initialize(
@@ -60,11 +67,24 @@ void main() {
       () => mockPlugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>(),
     ).thenReturn(mockAndroidPlugin);
+    when(
+      () => mockPlugin.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>(),
+    ).thenReturn(mockIOSPlugin);
 
     when(() => mockAndroidPlugin.createNotificationChannel(any()))
         .thenAnswer((_) async {});
     when(() => mockAndroidPlugin.canScheduleExactNotifications())
         .thenAnswer((_) async => true);
+    when(() => mockAndroidPlugin.requestNotificationsPermission())
+        .thenAnswer((_) async => true);
+    when(
+      () => mockIOSPlugin.requestPermissions(
+        alert: any(named: 'alert'),
+        badge: any(named: 'badge'),
+        sound: any(named: 'sound'),
+      ),
+    ).thenAnswer((_) async => true);
 
     when(() => mockPlugin.cancel(id: any(named: 'id')))
         .thenAnswer((_) async {});
@@ -395,13 +415,14 @@ void main() {
     expect(count, 2);
   });
 
-  test('showInstantTestNotification gọi plugin.show với kênh và payload hợp lệ', () async {
+  test('showInstantTestNotification gọi requestPermissions và plugin.show với kênh và payload hợp lệ', () async {
     await scheduler.showInstantTestNotification(
       title: 'Kiểm tra chuông',
       body: 'Nội dung thử',
       category: ReminderCategory.hydration,
     );
 
+    verify(() => mockAndroidPlugin.requestNotificationsPermission()).called(1);
     verify(
       () => mockPlugin.show(
         id: 999999,
@@ -413,7 +434,47 @@ void main() {
     ).called(1);
   });
 
-  test('detailsForCategory thiết lập timeSensitive & custom voice cho medication và active cho nhóm khác trên iOS', () {
+  test('showInstantTestNotification với medication trên iOS xin quyền, phát voice_preview qua AVAudioPlayer và hiển thị banner', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    const channel =
+        MethodChannel(NotificationSchedulerImpl.voicePreviewChannelName);
+    final invokedMethods = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      invokedMethods.add(call.method);
+      return true;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    await scheduler.showInstantTestNotification(
+      title: 'Uống thuốc! Uống thuốc! — Vitamin C',
+      body: '1 viên sau ăn sáng',
+      category: ReminderCategory.medication,
+    );
+
+    verify(
+      () => mockIOSPlugin.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      ),
+    ).called(1);
+    expect(invokedMethods, ['playMedicationVoice']);
+    verify(
+      () => mockPlugin.show(
+        id: 999999,
+        title: 'Uống thuốc! Uống thuốc! — Vitamin C',
+        body: '1 viên sau ăn sáng',
+        notificationDetails: any(named: 'notificationDetails'),
+        payload: 'reminder:9999:medication:Uống thuốc! Uống thuốc! — Vitamin C',
+      ),
+    ).called(1);
+  });
+
+  test('detailsForCategory thiết lập active interruptionLevel, banner/list & custom voice cho medication trên iOS', () {
     final medDetails =
         scheduler.detailsForCategory(NotificationChannelConfig.medicationId);
     expect(medDetails.android?.channelId, NotificationChannelConfig.medicationId);
@@ -438,17 +499,23 @@ void main() {
       medDetails.iOS?.categoryIdentifier,
       NotificationSchedulerImpl.iosMedicationCategoryId,
     );
-    expect(medDetails.iOS?.sound, NotificationChannelConfig.medicationSoundIos);
+    expect(medDetails.iOS?.sound, 'uong_thuoc_voice.wav');
     expect(medDetails.iOS?.presentAlert, isTrue);
+    expect(medDetails.iOS?.presentBanner, isTrue);
+    expect(medDetails.iOS?.presentList, isTrue);
     expect(medDetails.iOS?.presentBadge, isTrue);
     expect(medDetails.iOS?.presentSound, isTrue);
-    expect(medDetails.iOS?.interruptionLevel, InterruptionLevel.timeSensitive);
+    expect(medDetails.iOS?.interruptionLevel, InterruptionLevel.active);
 
     // Chấp nhận cả enum name 'medication'
     final medByEnumName =
         scheduler.detailsForCategory(ReminderCategory.medication.name);
     expect(medByEnumName.android?.channelId, NotificationChannelConfig.medicationId);
-    expect(medByEnumName.iOS?.sound, NotificationChannelConfig.medicationSoundIos);
+    expect(medByEnumName.iOS?.sound, 'uong_thuoc_voice.wav');
+    expect(medByEnumName.iOS?.presentBanner, isTrue);
+    expect(medByEnumName.iOS?.presentList, isTrue);
+    expect(medByEnumName.iOS?.presentSound, isTrue);
+    expect(medByEnumName.iOS?.interruptionLevel, InterruptionLevel.active);
 
     final waterDetails =
         scheduler.detailsForCategory(NotificationChannelConfig.hydrationId);
@@ -456,6 +523,10 @@ void main() {
       waterDetails.iOS?.categoryIdentifier,
       NotificationSchedulerImpl.iosReminderCategoryId,
     );
+    expect(waterDetails.iOS?.sound, isNull);
+    expect(waterDetails.iOS?.presentBanner, isTrue);
+    expect(waterDetails.iOS?.presentList, isTrue);
+    expect(waterDetails.iOS?.presentSound, isTrue);
     expect(waterDetails.iOS?.interruptionLevel, InterruptionLevel.active);
   });
 

@@ -78,5 +78,65 @@ void main() {
       expect(parsed, equals(s.foodItems));
       expect(AdaptiveFoodCatalog.extractAdviceFromNote(note), equals(s.advice));
     });
+
+    test('cả 5 DailyFocusMode tạo gợi ý món ăn khác nhau cho omnivore, vegetarian và vegan', () {
+      for (final diet in DietType.values) {
+        final lunchMenus = <String>{};
+        for (final mode in DailyFocusMode.values) {
+          final suggestion = AdaptiveFoodCatalog.swapMealOption(
+            slot: MealSlot.lunch,
+            profile: BodyProfile(
+              dietType: diet,
+              dailyFocusMode: mode,
+            ),
+          );
+          expect(suggestion.foodItems, isNotEmpty);
+          lunchMenus.add(suggestion.foodItems.join(' | '));
+        }
+        expect(
+          lunchMenus.length,
+          DailyFocusMode.values.length,
+          reason: 'Chế độ ăn $diet cần có thực đơn trưa riêng cho cả 5 DailyFocusMode',
+        );
+      }
+    });
+
+    test('customFoodDesire tiếng Việt ưu tiên món nước nóng, phở bún', () {
+      const profile = BodyProfile(
+        dietType: DietType.omnivore,
+        dailyFocusMode: DailyFocusMode.brainFocus,
+        customFoodDesire: 'thích món nước nóng, phở bún',
+      );
+
+      final breakfast = AdaptiveFoodCatalog.swapMealOption(
+        slot: MealSlot.breakfast,
+        profile: profile,
+      );
+      final joinedItems = breakfast.foodItems.join(' ').toLowerCase();
+
+      expect(
+        joinedItems.contains('phở') || joinedItems.contains('bún'),
+        isTrue,
+      );
+      expect(breakfast.advice, contains('thích món nước nóng, phở bún'));
+    });
+
+    test('foodAllergies lọc bỏ nguyên liệu dị ứng (tôm) và thay thế an toàn', () {
+      const profile = BodyProfile(
+        dietType: DietType.omnivore,
+        dailyFocusMode: DailyFocusMode.brainFocus,
+        customFoodDesire: 'thích hải sản tôm cá',
+        foodAllergies: 'tôm',
+      );
+
+      final lunch = AdaptiveFoodCatalog.swapMealOption(
+        slot: MealSlot.lunch,
+        profile: profile,
+      );
+      final joinedItems = lunch.foodItems.join(' ').toLowerCase();
+
+      expect(joinedItems, isNot(contains('tôm')));
+      expect(lunch.advice, contains('Đã lọc thành phần dị ứng'));
+    });
   });
 }

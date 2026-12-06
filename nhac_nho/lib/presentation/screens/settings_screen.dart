@@ -1,4 +1,4 @@
-// Màn hình Cài đặt đa lứa tuổi, Khóa Phụ Huynh, 9 Preset, Quyền iOS/Android chuẩn App Store, Cơ sở khoa học & Quyền riêng tư.
+// Màn hình Cài đặt đa lứa tuổi, Khóa Phụ Huynh, Quyền iOS/Android chuẩn App Store, Cơ sở khoa học & Quyền riêng tư.
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -12,10 +12,8 @@ import '../../application/providers.dart';
 import '../../core/constants.dart';
 import '../../core/time_utils.dart';
 import '../../domain/entities/body_profile.dart';
-import '../../domain/entities/preset_profile.dart';
 import '../../domain/entities/user_settings.dart';
 import '../../domain/logic/sleep_planner.dart';
-import '../../domain/logic/work_meal_guide.dart';
 import '../theme/app_theme.dart';
 import '../widgets/parent_pin_dialog.dart';
 
@@ -126,16 +124,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     if (picked == null) return;
     final formatted = TimeUtils.format24h(picked.hour, picked.minute);
     await ref.read(userSettingsProvider.notifier).save(updater(formatted));
-  }
-
-  Future<void> _applyPreset(PresetId id) async {
-    await ref.read(reminderControllerProvider.notifier).applyPreset(id);
-    await _refreshPermissions();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đã áp dụng bộ lịch "${id.displayName}"')),
-      );
-    }
   }
 
   Future<void> _editCaregiverNote(UserSettings settings) async {
@@ -283,7 +271,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     final account = ref.watch(authControllerProvider).value;
     final themeMode = ref.watch(themeModeProvider);
     final theme = Theme.of(context);
-    final presets = WorkMealGuide.getAllPresets();
 
     return Scaffold(
       appBar: AppBar(
@@ -504,76 +491,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     ),
                   ),
                   const SizedBox(height: 20),
-                  Text(
-                    'Bộ lịch mẫu theo đối tượng (9 Presets)',
-                    style: theme.textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Chọn nhanh 1 trong 9 bộ lịch khoa học theo độ tuổi và nhịp sinh hoạt:',
-                  ),
-                  const SizedBox(height: 10),
-                  ...presets.map((preset) {
-                    final selected = settings.selectedPreset == preset.id.id;
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: selected
-                              ? theme.colorScheme.primary
-                              : palette.cardBorder,
-                          width: selected ? 2 : 1,
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    preset.name,
-                                    style:
-                                        theme.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                if (selected)
-                                  Chip(
-                                    label: const Text('Đang dùng'),
-                                    backgroundColor:
-                                        theme.colorScheme.primaryContainer,
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(preset.description),
-                            const SizedBox(height: 10),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              child: SizedBox(
-                                width: double.infinity,
-                                child: OutlinedButton(
-                                  onPressed: () => _applyPreset(preset.id),
-                                  child: Text(
-                                    selected
-                                        ? 'Áp dụng lại mẫu này'
-                                        : 'Chọn mẫu ${preset.name}',
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 16),
                   Text(
                     'Giờ ăn mặc định & Chu kỳ uống nước',
                     style: theme.textTheme.titleLarge,

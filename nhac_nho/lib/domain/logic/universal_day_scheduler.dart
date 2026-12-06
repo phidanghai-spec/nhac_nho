@@ -61,6 +61,10 @@ class UniversalDayScheduler {
   }) {
     final stamp = createdAt ?? '2026-11-18T00:00:00.000Z';
     final wake = ClockTime.parse(settings.wakeTime);
+    final breakfast = ClockTime.parse(settings.breakfastTime);
+    final lunch = ClockTime.parse(settings.lunchTime);
+    final afternoonSnack = ClockTime.parse(settings.afternoonSnackTime);
+    final dinner = ClockTime.parse(settings.dinnerTime);
 
     final initialSleep = SleepPlanner.calculate(
       wakeTime: wake,
@@ -69,12 +73,17 @@ class UniversalDayScheduler {
       dinnerCutoffHours: settings.dinnerCutoffHours,
       caffeineCutoffHours: settings.caffeineCutoffHours,
       windDownMin: settings.windDownMin,
+      dinnerTime: dinner,
     );
 
     final nutrition = BodyNutritionAnalyzer.analyze(
       profile,
       wakeTime: wake,
       bedtime: initialSleep.bedtime,
+      breakfastTime: breakfast,
+      lunchTime: lunch,
+      afternoonSnackTime: afternoonSnack,
+      dinnerTime: dinner,
     );
 
     final sleep = SleepPlanner.calculate(
@@ -84,6 +93,7 @@ class UniversalDayScheduler {
       dinnerCutoffHours: nutrition.recommendedDinnerCutoffHours,
       caffeineCutoffHours: nutrition.recommendedCaffeineCutoffHours,
       windDownMin: settings.windDownMin,
+      dinnerTime: dinner,
     );
 
     final wakeMin = wake.toMinutes();

@@ -274,5 +274,80 @@ void main() {
         '02:00',
       );
     });
+
+    test('thay đổi DailyFocusMode làm đổi thực đơn gợi ý trong BodyNutritionAnalyzer.analyze cho cả 3 chế độ ăn', () {
+      for (final diet in DietType.values) {
+        final brainPlan = BodyNutritionAnalyzer.analyze(
+          BodyProfile(
+            dietType: diet,
+            dailyFocusMode: DailyFocusMode.brainFocus,
+          ),
+          wakeTime: const ClockTime(6, 30),
+          bedtime: const ClockTime(22, 45),
+        );
+        final staminaPlan = BodyNutritionAnalyzer.analyze(
+          BodyProfile(
+            dietType: diet,
+            dailyFocusMode: DailyFocusMode.staminaPhysical,
+          ),
+          wakeTime: const ClockTime(6, 30),
+          bedtime: const ClockTime(22, 45),
+        );
+        final leanPlan = BodyNutritionAnalyzer.analyze(
+          BodyProfile(
+            dietType: diet,
+            dailyFocusMode: DailyFocusMode.leanAntiBloat,
+          ),
+          wakeTime: const ClockTime(6, 30),
+          bedtime: const ClockTime(22, 45),
+        );
+
+        final brainLunch = brainPlan.mealScheduleRecommendations
+            .firstWhere((m) => m.title.contains('Bữa trưa'))
+            .foodAdvice;
+        final staminaLunch = staminaPlan.mealScheduleRecommendations
+            .firstWhere((m) => m.title.contains('Bữa trưa'))
+            .foodAdvice;
+        final leanLunch = leanPlan.mealScheduleRecommendations
+            .firstWhere((m) => m.title.contains('Bữa trưa'))
+            .foodAdvice;
+
+        expect(brainLunch, isNot(equals(staminaLunch)));
+        expect(staminaLunch, isNot(equals(leanLunch)));
+        expect(brainLunch, isNot(equals(leanLunch)));
+      }
+    });
+
+    test('tôn trọng giờ ăn tùy chỉnh breakfastTime, lunchTime, afternoonSnackTime, dinnerTime', () {
+      const profile = BodyProfile(
+        customFoodDesire: 'thích món nước nóng, phở bún',
+        foodAllergies: 'tôm',
+      );
+
+      final plan = BodyNutritionAnalyzer.analyze(
+        profile,
+        wakeTime: const ClockTime(7, 0),
+        bedtime: const ClockTime(23, 0),
+        breakfastTime: const ClockTime(7, 45),
+        lunchTime: const ClockTime(12, 30),
+        afternoonSnackTime: const ClockTime(16, 15),
+        dinnerTime: const ClockTime(19, 15),
+      );
+
+      final breakfast = plan.mealScheduleRecommendations
+          .firstWhere((m) => m.title.contains('Bữa sáng'));
+      final lunch = plan.mealScheduleRecommendations
+          .firstWhere((m) => m.title.contains('Bữa trưa'));
+      final snack = plan.mealScheduleRecommendations
+          .firstWhere((m) => m.title.contains('Bữa phụ chiều'));
+      final dinner = plan.mealScheduleRecommendations
+          .firstWhere((m) => m.title.contains('Bữa tối'));
+
+      expect(ClockTime(breakfast.hour, breakfast.minute).format24h(), '07:45');
+      expect(ClockTime(lunch.hour, lunch.minute).format24h(), '12:30');
+      expect(ClockTime(snack.hour, snack.minute).format24h(), '16:15');
+      expect(ClockTime(dinner.hour, dinner.minute).format24h(), '19:15');
+      expect(breakfast.foodAdvice.toLowerCase(), contains('phở'));
+    });
   });
 }

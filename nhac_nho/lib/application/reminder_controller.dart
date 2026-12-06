@@ -318,6 +318,30 @@ class ReminderController extends AsyncNotifier<ReminderState> {
     await _refreshAndReschedule();
   }
 
+  Future<void> completeOnboardingWithCustomSchedule({
+    required UserSettings settings,
+    required BodyProfile profile,
+  }) async {
+    await _requestPermissionSafely();
+    final reminderRepo = ref.read(reminderRepositoryProvider);
+    final settingsRepo = ref.read(settingsRepositoryProvider);
+
+    await settingsRepo.saveUserSettings(settings);
+    await settingsRepo.saveBodyProfile(profile);
+    await settingsRepo.setOnboardingCompleted(true);
+
+    final personalizedRoutines = WorkMealGuide.buildPersonalizedRoutineReminders(
+      settings: settings,
+      profile: profile,
+      createdAt: _now().toIso8601String(),
+    );
+
+    await reminderRepo.replaceRoutineReminders(personalizedRoutines);
+    ref.invalidate(userSettingsProvider);
+    ref.invalidate(bodyProfileProvider);
+    await _refreshAndReschedule();
+  }
+
   Future<void> applyNutritionAndSleepPlan({
     required UserSettings settings,
     required BodyProfile profile,

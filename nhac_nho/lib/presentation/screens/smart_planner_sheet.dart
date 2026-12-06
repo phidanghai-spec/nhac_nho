@@ -7,20 +7,18 @@ import 'package:material_ui/material_ui.dart';
 import '../../application/providers.dart';
 import '../../core/time_utils.dart';
 import '../../domain/entities/body_profile.dart';
-import '../../domain/entities/preset_profile.dart';
 import '../../domain/entities/reminder.dart';
 import '../../domain/entities/user_settings.dart';
 import '../../domain/entities/user_task_input.dart';
 import '../../domain/logic/adaptive_food_catalog.dart';
 import '../../domain/logic/universal_day_scheduler.dart';
-import '../../domain/logic/work_meal_guide.dart';
 import '../theme/category_style.dart';
 
 class SmartPlannerSheet extends ConsumerStatefulWidget {
   const SmartPlannerSheet({super.key});
 
-  static Future<void> show(BuildContext context) {
-    return showModalBottomSheet<void>(
+  static Future<bool?> show(BuildContext context) {
+    return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -39,13 +37,14 @@ class SmartPlannerSheet extends ConsumerStatefulWidget {
 class _SmartPlannerSheetState extends ConsumerState<SmartPlannerSheet> {
   int _step = 0;
   late DailyFocusMode _focusMode;
-  PresetId? _selectedQuickPreset;
   final List<UserTaskInput> _tasks = [];
   final Map<MealSlot, int> _mealVariants = {};
   bool _replaceExistingTasks = false;
   bool _saving = false;
 
   final _titleController = TextEditingController();
+  final _foodDesireController = TextEditingController();
+  final _allergiesController = TextEditingController();
   int _draftMinutes = 60;
   TaskEnergyDemand _draftDemand = TaskEnergyDemand.highFocus;
   bool _isFixedTime = false;
@@ -65,11 +64,15 @@ class _SmartPlannerSheetState extends ConsumerState<SmartPlannerSheet> {
     super.initState();
     final profile = ref.read(bodyProfileProvider).value ?? const BodyProfile();
     _focusMode = profile.dailyFocusMode;
+    _foodDesireController.text = profile.customFoodDesire;
+    _allergiesController.text = profile.foodAllergies;
   }
 
   @override
   void dispose() {
     _titleController.dispose();
+    _foodDesireController.dispose();
+    _allergiesController.dispose();
     super.dispose();
   }
 
@@ -77,6 +80,7 @@ class _SmartPlannerSheetState extends ConsumerState<SmartPlannerSheet> {
     String? overrideTitle,
     int? overrideMins,
     TaskEnergyDemand? overrideDemand,
+    bool showFeedback = true,
   }) {
     final title = (overrideTitle ?? _titleController.text).trim();
     if (title.isEmpty) return;
@@ -96,24 +100,38 @@ class _SmartPlannerSheetState extends ConsumerState<SmartPlannerSheet> {
         _isFixedTime = false;
       }
     });
+    if (showFeedback && mounted) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text('Đã thêm "$title" (${_tasks.length} việc hôm nay)'),
+        ),
+      );
+    }
+  }
+
+  bool _commitPendingTaskIfAny() {
+    if (_titleController.text.trim().isEmpty) return false;
+    _addDraftTask(showFeedback: false);
+    return true;
   }
 
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(userSettingsProvider).value ?? const UserSettings();
     final baseProfile = ref.watch(bodyProfileProvider).value ?? const BodyProfile();
-    final activeProfile = baseProfile.copyWith(dailyFocusMode: _focusMode);
-    final effectiveSettings = _selectedQuickPreset != null
-        ? WorkMealGuide.getPreset(_selectedQuickPreset!).defaultSettings.copyWith(
-              wakeTime: settings.wakeTime,
-              sleepHours: settings.sleepHours,
-            )
-        : settings;
+    final activeProfile = baseProfile.copyWith(
+      dailyFocusMode: _focusMode,
+      customFoodDesire: _foodDesireController.text.trim(),
+      foodAllergies: _allergiesController.text.trim(),
+    );
 
     final plan = UniversalDayScheduler.schedule(
       tasks: _tasks,
       profile: activeProfile,
-      settings: effectiveSettings,
+      settings: settings,
       mealVariantIndices: _mealVariants,
     );
 
@@ -152,7 +170,12 @@ class _SmartPlannerSheetState extends ConsumerState<SmartPlannerSheet> {
                     const SizedBox(height: 12),
                     _StepIndicator(
                       currentStep: _step,
-                      onSelectStep: (idx) => setState(() => _step = idx),
+                      onSelectStep: (idx) {
+                        if (idx == 2 || _step == 1) {
+                          _commitPendingTaskIfAny();
+                        }
+                        setState(() => _step = idx);
+                      },
                     ),
                   ],
                 ),
@@ -196,12 +219,24 @@ class _SmartPlannerSheetState extends ConsumerState<SmartPlannerSheet> {
                               ? null
                               : () async {
                                   if (_step < 2) {
+                                    if (_step == 1) {
+                                      _commitPendingTaskIfAny();
+                                    }
                                     setState(() => _step += 1);
                                     return;
                                   }
+                                  final committed = _commitPendingTaskIfAny();
+                                  final planToApply = committed
+                                      ? UniversalDayScheduler.schedule(
+                                          tasks: _tasks,
+                                          profile: activeProfile,
+                                          settings: settings,
+                                          mealVariantIndices: _mealVariants,
+                                        )
+                                      : plan;
                                   await _applyPlan(
-                                    plan: plan,
-                                    settings: effectiveSettings,
+                                    plan: planToApply,
+                                    settings: settings,
                                     profile: activeProfile,
                                   );
                                 },
@@ -263,8 +298,6 @@ class _SmartPlannerSheetState extends ConsumerState<SmartPlannerSheet> {
       ),
     ];
 
-    final presets = WorkMealGuide.getAllPresets();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -319,25 +352,35 @@ class _SmartPlannerSheetState extends ConsumerState<SmartPlannerSheet> {
         ],
         const SizedBox(height: 14),
         Text(
-          'Gợi ý khởi tạo nhanh (tuỳ chọn)',
+          'Khẩu vị & Kiêng khem hôm nay (tuỳ chọn)',
           style: Theme.of(context).textTheme.titleMedium,
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: presets.map((p) {
-            final selected = _selectedQuickPreset == p.id;
-            return ChoiceChip(
-              label: Text(p.name),
-              selected: selected,
-              onSelected: (on) {
-                setState(() {
-                  _selectedQuickPreset = on ? p.id : null;
-                });
-              },
-            );
-          }).toList(),
+        const SizedBox(height: 6),
+        Text(
+          'Nhập món bạn đang thèm hoặc nguyên liệu cần tránh để thực đơn tự điều chỉnh.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('smart_planner_food_desire_field'),
+          controller: _foodDesireController,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'Mong muốn ăn uống hôm nay',
+            hintText: 'VD: thích món nước nóng, bún phở, ít tinh bột, hải sản...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('smart_planner_food_allergies_field'),
+          controller: _allergiesController,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'Món kiêng / Dị ứng',
+            hintText: 'VD: tôm, đậu phộng, sữa bò...',
+            border: OutlineInputBorder(),
+          ),
         ),
       ],
     );
@@ -447,7 +490,10 @@ class _SmartPlannerSheetState extends ConsumerState<SmartPlannerSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 TextField(
+                  key: const Key('smart_planner_task_title_field'),
                   controller: _titleController,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _addDraftTask(),
                   decoration: const InputDecoration(
                     labelText: 'Tên công việc tự do',
                     hintText: 'Ví dụ: Hoàn thiện báo cáo, Đón con, Chụp lookbook...',
@@ -615,7 +661,7 @@ class _SmartPlannerSheetState extends ConsumerState<SmartPlannerSheet> {
             replaceExistingTasks: _replaceExistingTasks,
           );
       if (mounted) {
-        Navigator.of(context).pop();
+        Navigator.of(context).pop(true);
         final totalEnabled = ref
                 .read(reminderControllerProvider)
                 .value

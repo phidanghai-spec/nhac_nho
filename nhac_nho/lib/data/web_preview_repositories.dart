@@ -69,9 +69,11 @@ class InMemoryReminderRepository implements ReminderRepository {
 
   @override
   Future<void> replaceRoutineReminders(List<Reminder> routines) async {
-    _reminders.removeWhere((r) => r.isRoutine);
+    _reminders.removeWhere(
+      (r) => r.isRoutine && r.category != ReminderCategory.medication,
+    );
     for (final r in routines) {
-      await insertReminder(r);
+      await insertReminder(r.copyWith(isRoutine: true));
     }
   }
 

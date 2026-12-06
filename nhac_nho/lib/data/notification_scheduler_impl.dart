@@ -43,6 +43,8 @@ class NotificationSchedulerImpl implements NotificationScheduler {
   static const String markDoneActionId = 'mark_done';
   static const String iosReminderCategoryId = 'nhac_nho_reminder';
   static const String iosMedicationCategoryId = 'nhac_nho_medication';
+  static const String voicePreviewChannelName =
+      'com.phidang.nhac_nho/voice_preview';
 
   static const String _payloadBodySeparator = '\u001F';
 
@@ -525,7 +527,15 @@ class NotificationSchedulerImpl implements NotificationScheduler {
     ReminderCategory? category,
   }) async {
     await init();
+    await requestPermissions();
     final cat = category ?? ReminderCategory.meal;
+    if (cat == ReminderCategory.medication &&
+        defaultTargetPlatform == TargetPlatform.iOS) {
+      try {
+        await const MethodChannel(voicePreviewChannelName)
+            .invokeMethod<bool>('playMedicationVoice');
+      } catch (_) {}
+    }
     final resolvedTitle = title ?? 'Thử chuông báo Nhắc Nhở';
     final resolvedBody = body ??
         'Thông báo hoạt động bình thường! Bạn có thể bấm "Hoãn 10 phút" ngay bên dưới.';
@@ -699,11 +709,11 @@ class NotificationSchedulerImpl implements NotificationScheduler {
             isMedication ? iosMedicationCategoryId : iosReminderCategoryId,
         sound: isMedication ? NotificationChannelConfig.medicationSoundIos : null,
         presentAlert: true,
+        presentBanner: true,
+        presentList: true,
         presentBadge: true,
         presentSound: true,
-        interruptionLevel: isMedication
-            ? InterruptionLevel.timeSensitive
-            : InterruptionLevel.active,
+        interruptionLevel: InterruptionLevel.active,
       ),
     );
   }

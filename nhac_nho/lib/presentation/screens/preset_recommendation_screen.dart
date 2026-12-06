@@ -30,6 +30,7 @@ class PresetRecommendationScreen extends ConsumerStatefulWidget {
 class _PresetRecommendationScreenState
     extends ConsumerState<PresetRecommendationScreen> {
   PresetId? _applyingPresetId;
+  bool _applyingCustom = false;
 
   OnboardingDraft _resolveDraft() {
     if (widget.draft != null) return widget.draft!;
@@ -44,8 +45,40 @@ class _PresetRecommendationScreenState
     );
   }
 
+  Future<void> _applyCustomSchedule(OnboardingDraft draft) async {
+    if (_applyingCustom || _applyingPresetId != null) return;
+    setState(() => _applyingCustom = true);
+    try {
+      await ref
+          .read(reminderControllerProvider.notifier)
+          .completeOnboardingWithCustomSchedule(
+            settings: draft.userSettings,
+            profile: draft.bodyProfile,
+          );
+      await ref.read(authControllerProvider.notifier).completeProfileSetup(
+            jobTitle: draft.jobKey,
+            personaMode: draft.userSettings.personaMode,
+          );
+      if (mounted) {
+        context.go('/home');
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Không thể khởi tạo lịch cá nhân lúc này. Vui lòng thử lại.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _applyingCustom = false);
+      }
+    }
+  }
+
   Future<void> _applyPreset(PresetId presetId, OnboardingDraft draft) async {
-    if (_applyingPresetId != null) return;
+    if (_applyingCustom || _applyingPresetId != null) return;
     setState(() => _applyingPresetId = presetId);
     try {
       await ref
@@ -100,12 +133,12 @@ class _PresetRecommendationScreenState
         .where((p) => p.id != recommendation.recommendedPresetId)
         .toList();
 
-    final isBusy = _applyingPresetId != null;
+    final isBusy = _applyingCustom || _applyingPresetId != null;
 
     return Scaffold(
       backgroundColor: palette.surfaceBase,
       appBar: AppBar(
-        title: const Text('Bộ lịch gợi ý'),
+        title: const Text('Xác nhận lịch cá nhân'),
         leading: (GoRouter.maybeOf(context)?.canPop() ?? false)
             ? Semantics(
                 label: 'Quay lại chỉnh hồ sơ',
@@ -129,7 +162,7 @@ class _PresetRecommendationScreenState
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
               children: [
                 Container(
-                  key: const Key('recommended_preset_hero'),
+                  key: const Key('custom_schedule_hero'),
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
                     color: palette.bentoTodo,
@@ -143,7 +176,7 @@ class _PresetRecommendationScreenState
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'ĐỀ XUẤT DÀNH RIÊNG CHO BẠN',
+                        'ƯU TIÊN THEO LỊCH CỦA BẠN',
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: palette.accentSage,
                           letterSpacing: 1.0,
@@ -152,7 +185,7 @@ class _PresetRecommendationScreenState
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        recommendedPreset.name,
+                        'Lịch cá nhân của riêng bạn',
                         style: theme.textTheme.headlineSmall?.copyWith(
                           color: palette.inkPrimary,
                           fontWeight: FontWeight.w800,
@@ -160,7 +193,7 @@ class _PresetRecommendationScreenState
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        recommendation.reason,
+                        'Khởi tạo lịch ăn uống, uống nước và giấc ngủ theo đúng khung giờ bạn vừa thiết lập — không ép dùng bộ lịch mẫu.',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: palette.inkPrimary,
                           height: 1.45,
@@ -205,6 +238,81 @@ class _PresetRecommendationScreenState
                       ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 54),
                         child: FilledButton(
+                          key: const Key('apply_custom_schedule_button'),
+                          onPressed:
+                              isBusy ? null : () => _applyCustomSchedule(draft),
+                          child: _applyingCustom
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text(
+                                  'Bắt đầu theo đúng lịch tôi vừa nhập',
+                                  textAlign: TextAlign.center,
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Hoặc tham khảo gợi ý mẫu (Tùy chọn)',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: palette.inkPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Nếu muốn có sẵn các mốc công việc/thói quen gợi ý, bạn có thể chọn mẫu dưới đây (vẫn giữ nguyên giờ thức dậy và giờ ăn của bạn).',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: palette.inkSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  key: const Key('recommended_preset_hero'),
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: palette.surfaceCard,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: palette.cardBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'ĐỀ XUẤT DÀNH RIÊNG CHO BẠN',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: palette.accentSage,
+                          letterSpacing: 0.9,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        recommendedPreset.name,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: palette.inkPrimary,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        recommendation.reason,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: palette.inkSecondary,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 50),
+                        child: FilledButton.tonal(
                           key: const Key('apply_recommended_preset_button'),
                           onPressed: isBusy
                               ? null
@@ -229,78 +337,95 @@ class _PresetRecommendationScreenState
                     ],
                   ),
                 ),
-                const SizedBox(height: 28),
-                Text(
-                  'CÁC BỘ LỊCH MẪU KHÁC (${otherPresets.length})',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: palette.inkSecondary,
-                    letterSpacing: 0.9,
-                    fontWeight: FontWeight.w700,
+                const SizedBox(height: 16),
+                Material(
+                  color: palette.surfaceCard,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    side: BorderSide(color: palette.cardBorder),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Mọi bộ lịch bên dưới vẫn giữ nguyên giờ thức dậy và giờ ăn bạn vừa nhập.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: palette.inkSecondary,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                ...otherPresets.map((preset) {
-                  final applyingThis = _applyingPresetId == preset.id;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: palette.surfaceCard,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: palette.cardBorder),
+                  clipBehavior: Clip.antiAlias,
+                  child: Theme(
+                    data: theme.copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      key: const Key('other_presets_expansion_tile'),
+                      tilePadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            preset.name,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: palette.inkPrimary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            preset.description,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: palette.inkSecondary,
-                              height: 1.4,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 48),
-                            child: OutlinedButton(
-                              onPressed: isBusy
-                                  ? null
-                                  : () => _applyPreset(preset.id, draft),
-                              child: applyingThis
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : Text(
-                                      'Chọn mẫu ${preset.name}',
-                                      textAlign: TextAlign.center,
-                                    ),
-                            ),
-                          ),
-                        ],
+                      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      title: Text(
+                        'Xem thêm ${otherPresets.length} bộ lịch mẫu khác',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: palette.inkPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
+                      subtitle: Text(
+                        'Mọi mẫu đều giữ nguyên giờ thức dậy và giờ ăn bạn đã nhập.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: palette.inkSecondary,
+                        ),
+                      ),
+                      children: otherPresets.map((preset) {
+                        final applyingThis = _applyingPresetId == preset.id;
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: palette.surfaceBase,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: palette.cardBorder),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  preset.name,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: palette.inkPrimary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  preset.description,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: palette.inkSecondary,
+                                    height: 1.4,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(minHeight: 48),
+                                  child: OutlinedButton(
+                                    onPressed: isBusy
+                                        ? null
+                                        : () => _applyPreset(preset.id, draft),
+                                    child: applyingThis
+                                        ? const SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : Text(
+                                            'Chọn mẫu ${preset.name}',
+                                            textAlign: TextAlign.center,
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
                     ),
-                  );
-                }),
+                  ),
+                ),
               ],
             ),
           ),

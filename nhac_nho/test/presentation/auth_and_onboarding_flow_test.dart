@@ -92,19 +92,109 @@ void main() {
       await tester.tap(find.byKey(const Key('onboarding_next_button')));
       await tester.pumpAndSettle();
 
-      // Màn hình /onboarding/presets hiển thị gợi ý cá nhân hóa
+      // Màn hình /onboarding/presets hiển thị lịch cá nhân & gợi ý tùy chọn
+      expect(find.byKey(const Key('custom_schedule_hero')), findsOneWidget);
+      final applyBtn = find.byKey(const Key('apply_recommended_preset_button'));
+      await tester.scrollUntilVisible(
+        applyBtn,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('recommended_preset_hero')), findsOneWidget);
       expect(find.text('ĐỀ XUẤT DÀNH RIÊNG CHO BẠN'), findsOneWidget);
       expect(find.text('Học sinh / Sinh viên'), findsWidgets);
 
-      final applyBtn = find.byKey(const Key('apply_recommended_preset_button'));
-      await tester.ensureVisible(applyBtn);
       await tester.tap(applyBtn);
       await tester.pumpAndSettle();
 
       // Đã vào /home với lời chào cá nhân hóa và lịch đã được tạo
       expect(find.text('Chào Minh Anh'), findsOneWidget);
       expect(find.text('Tủ thuốc'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Luồng cá nhân không ép preset: chọn "Bắt đầu theo đúng lịch tôi vừa nhập" -> /home',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final reminderRepo = InMemoryReminderRepository();
+      final medRepo = InMemoryMedicationRepository();
+      final scheduler = NoopWebNotificationScheduler();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            reminderRepositoryProvider.overrideWithValue(reminderRepo),
+            medicationRepositoryProvider.overrideWithValue(medRepo),
+            notificationSchedulerProvider.overrideWithValue(scheduler),
+          ],
+          child: const NhacNhoApp(initialLocation: '/auth'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => GoogleFonts.pendingFonts());
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('auth_display_name')),
+        'Hoàng Nam',
+      );
+      await tester.enterText(
+        find.byKey(const Key('auth_identifier')),
+        'nam@local.vn',
+      );
+      await tester.enterText(
+        find.byKey(const Key('auth_password')),
+        '123456',
+      );
+
+      final submitBtn = find.byKey(const Key('auth_submit_button'));
+      await tester.ensureVisible(submitBtn);
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+
+      // Bước 1 -> Bước 2 -> Bước 3 -> Xác nhận lịch cá nhân
+      await tester.tap(find.byKey(const Key('onboarding_next_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('onboarding_next_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('onboarding_next_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Lịch cá nhân của riêng bạn'), findsOneWidget);
+
+      final customBtn = find.byKey(const Key('apply_custom_schedule_button'));
+      await tester.ensureVisible(customBtn);
+
+      // Kiểm tra mục gợi ý mẫu tùy chọn và ExpansionTile 8 bộ lịch mẫu
+      final otherPresetsFinder = find.text('Xem thêm 8 bộ lịch mẫu khác');
+      await tester.scrollUntilVisible(
+        otherPresetsFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.text('Hoặc tham khảo gợi ý mẫu (Tùy chọn)'),
+        findsOneWidget,
+      );
+      expect(otherPresetsFinder, findsOneWidget);
+
+      // Cuộn lên lại để bấm nút lịch cá nhân
+      await tester.scrollUntilVisible(
+        customBtn,
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(customBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chào Hoàng Nam'), findsOneWidget);
+      final savedReminders = await reminderRepo.getAllReminders();
+      expect(savedReminders, isNotEmpty);
       expect(tester.takeException(), isNull);
     },
   );

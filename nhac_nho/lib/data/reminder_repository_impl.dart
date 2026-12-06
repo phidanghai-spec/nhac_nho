@@ -106,8 +106,8 @@ class ReminderRepositoryImpl implements ReminderRepository {
     await db.transaction((txn) async {
       await txn.delete(
         AppDatabase.remindersTable,
-        where: 'isRoutine = ?',
-        whereArgs: [1],
+        where: 'isRoutine = ? AND category != ?',
+        whereArgs: [1, ReminderCategory.medication.name],
       );
       for (final reminder in routines) {
         final map = reminder.copyWith(isRoutine: true).toMap()..remove('id');

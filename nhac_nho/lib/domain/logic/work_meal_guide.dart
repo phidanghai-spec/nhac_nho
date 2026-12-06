@@ -1292,6 +1292,10 @@ class WorkMealGuide {
   }) {
     final stamp = createdAt ?? DateTime.now().toIso8601String();
     final wake = ClockTime.parse(settings.wakeTime);
+    final breakfast = ClockTime.parse(settings.breakfastTime);
+    final lunch = ClockTime.parse(settings.lunchTime);
+    final afternoonSnack = ClockTime.parse(settings.afternoonSnackTime);
+    final dinner = ClockTime.parse(settings.dinnerTime);
 
     final initialSleep = SleepPlanner.calculate(
       wakeTime: wake,
@@ -1300,12 +1304,17 @@ class WorkMealGuide {
       dinnerCutoffHours: settings.dinnerCutoffHours,
       caffeineCutoffHours: settings.caffeineCutoffHours,
       windDownMin: settings.windDownMin,
+      dinnerTime: dinner,
     );
 
     final plan = BodyNutritionAnalyzer.analyze(
       profile,
       wakeTime: wake,
       bedtime: initialSleep.bedtime,
+      breakfastTime: breakfast,
+      lunchTime: lunch,
+      afternoonSnackTime: afternoonSnack,
+      dinnerTime: dinner,
     );
 
     final sleep = SleepPlanner.calculate(
@@ -1315,6 +1324,7 @@ class WorkMealGuide {
       dinnerCutoffHours: plan.recommendedDinnerCutoffHours,
       caffeineCutoffHours: plan.recommendedCaffeineCutoffHours,
       windDownMin: settings.windDownMin,
+      dinnerTime: dinner,
     );
 
     final list = <Reminder>[];

@@ -132,6 +132,10 @@ class PresetRecommender {
       profile,
       wakeTime: wake,
       bedtime: initialSleep.bedtime,
+      breakfastTime: breakfast,
+      lunchTime: lunch,
+      afternoonSnackTime: afternoonSnack,
+      dinnerTime: dinner,
     );
 
     final sleepPlan = SleepPlanner.calculate(

@@ -44,6 +44,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _monthExpanded = false;
   final Map<int, int> _mealVariantCounters = {};
 
+  Future<void> _openSmartPlanner() async {
+    final applied = await SmartPlannerSheet.show(context);
+    if (applied == true && mounted) {
+      setState(() => _filter = _HomeFilter.all);
+    }
+  }
+
   Future<void> _switchPersona(
     UserSettings settings,
     ExperiencePersona target,
@@ -196,7 +203,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       floatingActionButton: persona == ExperiencePersona.seniorEasy
           ? null
           : FloatingActionButton.extended(
-              onPressed: () => SmartPlannerSheet.show(context),
+              onPressed: _openSmartPlanner,
               icon: const Icon(LucideIcons.sparkles),
               label: Text(
                 persona == ExperiencePersona.kidsFun
@@ -214,13 +221,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         data: (state) {
           if (state.allReminders.isEmpty) {
+            if (state.hasCompletedOnboarding) {
+              return _MinimalEmptyRemindersView(
+                palette: palette,
+                onOpenSmartPlanner: _openSmartPlanner,
+                onCreateManual: () => context.push('/reminder/new'),
+              );
+            }
             return _EmptyOnboardingView(
               onSelectPreset: (presetId) async {
                 await ref
                     .read(reminderControllerProvider.notifier)
                     .applyPreset(presetId);
               },
-              onOpenSmartPlanner: () => SmartPlannerSheet.show(context),
+              onOpenSmartPlanner: _openSmartPlanner,
               onCreateManual: () => context.push('/reminder/new'),
             );
           }
@@ -1908,6 +1922,87 @@ class _EmptyOnboardingView extends StatelessWidget {
                 onPressed: onCreateManual,
                 icon: const Icon(LucideIcons.plus),
                 label: const Text('Tự tạo nhắc nhở đầu tiên'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MinimalEmptyRemindersView extends StatelessWidget {
+  const _MinimalEmptyRemindersView({
+    required this.palette,
+    required this.onOpenSmartPlanner,
+    required this.onCreateManual,
+  });
+
+  final BentoPalette palette;
+  final VoidCallback onOpenSmartPlanner;
+  final VoidCallback onCreateManual;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 32, 20, 108),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: palette.bentoTodo,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: palette.cardBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Icon(
+                    LucideIcons.calendarCheck,
+                    size: 40,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Chưa có lịch nhắc nào hôm nay',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      color: palette.inkPrimary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Dùng Trợ lý Lập lịch thông minh để tự xếp việc theo nhịp sinh học, hoặc tự thêm từng lời nhắc theo ý bạn.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: palette.inkSecondary,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 52),
+                    child: FilledButton.icon(
+                      onPressed: onOpenSmartPlanner,
+                      icon: const Icon(LucideIcons.sparkles),
+                      label: const Text('Lập lịch thông minh'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: OutlinedButton.icon(
+                      onPressed: onCreateManual,
+                      icon: const Icon(LucideIcons.plus),
+                      label: const Text('Thêm nhắc thủ công'),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

@@ -452,4 +452,72 @@ void main() {
     verify(() => settingsRepo.setOnboardingCompleted(true)).called(1);
     verify(() => scheduler.rescheduleAll(any())).called(1);
   });
+
+  test('completeOnboardingWithCustomSchedule tạo lịch cá nhân hóa không ép việc mẫu preset', () async {
+    await container.read(reminderControllerProvider.future);
+    final controller = container.read(reminderControllerProvider.notifier);
+
+    const customSettings = UserSettings(
+      wakeTime: '07:00',
+      sleepHours: 8.0,
+      breakfastTime: '07:40',
+      lunchTime: '12:20',
+      afternoonSnackTime: '16:10',
+      dinnerTime: '19:00',
+      waterIntervalMin: 90,
+    );
+    const customProfile = BodyProfile(
+      age: 29,
+      heightCm: 170,
+      weightKg: 64,
+      dailyFocusMode: DailyFocusMode.digestiveComfort,
+      customFoodDesire: 'thích món nước nóng, phở bún',
+      foodAllergies: 'tôm',
+    );
+
+    await controller.completeOnboardingWithCustomSchedule(
+      settings: customSettings,
+      profile: customProfile,
+    );
+
+    verify(() => scheduler.requestPermissions()).called(1);
+    verify(() => settingsRepo.saveUserSettings(customSettings)).called(1);
+    verify(() => settingsRepo.saveBodyProfile(customProfile)).called(1);
+    verify(() => settingsRepo.setOnboardingCompleted(true)).called(1);
+    verifyNever(() => reminderRepo.replaceAllReminders(any()));
+
+    final replacedRoutines = verify(
+      () => reminderRepo.replaceRoutineReminders(captureAny()),
+    ).captured.single as List<Reminder>;
+
+    expect(replacedRoutines, isNotEmpty);
+    expect(
+      replacedRoutines.any((r) => r.category == ReminderCategory.task || !r.isRoutine),
+      isFalse,
+      reason: 'Onboarding tùy chỉnh không được tạo việc mẫu preset ép buộc',
+    );
+    final breakfast = replacedRoutines.firstWhere(
+      (r) =>
+          r.category == ReminderCategory.meal &&
+          r.title.toLowerCase().contains('bữa sáng'),
+    );
+    final lunch = replacedRoutines.firstWhere(
+      (r) =>
+          r.category == ReminderCategory.meal &&
+          r.title.toLowerCase().contains('bữa trưa'),
+    );
+    final dinner = replacedRoutines.firstWhere(
+      (r) =>
+          r.category == ReminderCategory.meal &&
+          r.title.toLowerCase().contains('bữa tối'),
+    );
+    expect(breakfast.hour, 7);
+    expect(breakfast.minute, 40);
+    expect(lunch.hour, 12);
+    expect(lunch.minute, 20);
+    expect(dinner.hour, 19);
+    expect(dinner.minute, 0);
+
+    verify(() => scheduler.rescheduleAll(any())).called(1);
+  });
 }
