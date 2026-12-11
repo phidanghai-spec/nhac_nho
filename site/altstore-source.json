@@ -1,0 +1,37 @@
+{
+  "name": "Nhắc Nhở — Nguồn cập nhật gia đình",
+  "subtitle": "Nhắc uống thuốc giọng nói, dinh dưỡng & giấc ngủ 100% Offline",
+  "description": "Nguồn cài đặt & tự động cập nhật ứng dụng Nhắc Nhở qua AltStore / SideStore trên iPhone.",
+  "identifier": "com.phidang.nhacNho.source",
+  "sourceURL": "https://phidanghai-spec.github.io/nhac_nho/altstore-source.json",
+  "website": "https://phidanghai-spec.github.io/nhac_nho/",
+  "tintColor": "#6E8F6A",
+  "apps": [
+    {
+      "name": "Nhắc Nhở",
+      "bundleIdentifier": "com.phidang.nhacNho",
+      "developerName": "Phi Dang",
+      "subtitle": "Nhắc uống thuốc, ăn uống & giấc ngủ thông minh",
+      "localizedDescription": "Ứng dụng 100% Offline giúp nhắc uống thuốc bằng giọng nói tiếng Việt mỗi 5 phút, lập lịch sinh hoạt theo nhịp sinh học, gợi ý thực đơn Việt theo thể trạng và chế độ riêng cho Người lớn tuổi & Trẻ em.",
+      "iconURL": "https://phidanghai-spec.github.io/nhac_nho/icon.png",
+      "tintColor": "#6E8F6A",
+      "category": "health-fitness",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-11T00:00:00Z",
+          "localizedDescription": "Bản phát hành tự động mới nhất từ GitHub Releases (giọng nói Uống thuốc!, thực đơn động, chế độ Người lớn tuổi & Trẻ em).",
+          "downloadURL": "https://github.com/phidanghai-spec/nhac_nho/releases/download/latest/NhacNho-unsigned.ipa",
+          "size": 25000000,
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSUserNotificationsUsageDescription": "Gửi thông báo nhắc uống thuốc, ăn uống, uống nước và đi ngủ đúng giờ trên thiết bị."
+        }
+      }
+    }
+  ]
+}

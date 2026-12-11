@@ -1,11 +1,11 @@
 {
-    "name": "nhac_nho",
-    "short_name": "nhac_nho",
+    "name": "Nhắc Nhở — Thuốc, Ăn Uống & Giấc Ngủ",
+    "short_name": "Nhắc Nhở",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FAF7F4",
+    "theme_color": "#6E8F6A",
+    "description": "Ứng dụng nhắc uống thuốc giọng nói, dinh dưỡng Việt, giấc ngủ và lập lịch thông minh 100% Offline.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

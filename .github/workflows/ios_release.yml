@@ -23,6 +23,9 @@ concurrency:
   group: ios-release-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   verify-and-build-ios:
     name: Analyze, Test & Build iOS (macOS)
@@ -81,6 +84,19 @@ jobs:
           name: NhacNho-iOS-unsigned-ipa
           path: nhac_nho/build/ios/sideload/NhacNho-unsigned.ipa
           retention-days: 14
+
+      - name: Publish unsigned IPA to latest GitHub Release
+        if: ${{ !inputs.upload_testflight && github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest build/ios/sideload/NhacNho-unsigned.ipa --clobber
+          else
+            gh release create latest build/ios/sideload/NhacNho-unsigned.ipa \
+              --title "Nhắc Nhở — Bản phát hành tự động mới nhất" \
+              --notes "Tự động đóng gói file cài đặt mới nhất cho iOS (.ipa) và Android (.apk)."
+          fi
 
       # -----------------------------------------------------------------------
       # Signed TestFlight Upload (manual workflow_dispatch with secrets set)

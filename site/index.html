@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nhắc Nhở — Tải App iPhone, Android & Bản Web</title>
+  <meta name="description" content="Tải ứng dụng Nhắc Nhở (iOS .ipa, Android .apk, hoặc chạy ngay bản Web PWA) — Nhắc uống thuốc giọng nói, dinh dưỡng và giấc ngủ 100% Offline.">
+  <link rel="icon" type="image/png" href="./icon.png">
+  <link rel="apple-touch-icon" href="./icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #FAF7F4;
+      --surface: #FFFFFF;
+      --bento-todo: #F4EFEA;
+      --bento-blush: #EAD3CF;
+      --bento-sage: #DDE5DD;
+      --ink: #2D2342;
+      --ink-muted: #5C5368;
+      --border: #E6DDD4;
+      --sage: #5A7B56;
+      --sage-dark: #456242;
+      --coral: #C94D48;
+      --coral-soft: #FCE8E7;
+      --indigo: #53488C;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 32px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .brand img {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .brand-title {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .brand-sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+    .nav-links {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .nav-links a {
+      text-decoration: none;
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .nav-links a:hover { background: var(--bento-todo); }
+
+    .hero {
+      background: var(--bento-todo);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px;
+      margin-bottom: 20px;
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--sage-dark);
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(26px, 4vw, 38px);
+      line-height: 1.2;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .lead {
+      margin: 0 0 22px;
+      font-size: 16px;
+      color: var(--ink-muted);
+      max-width: 68ch;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 12px 20px;
+      border-radius: 14px;
+      font-size: 15px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: var(--sage);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover { background: var(--sage-dark); }
+    .btn-coral {
+      background: var(--coral);
+      color: #FFFFFF;
+    }
+    .btn-coral:hover { background: #B03E39; }
+    .btn-outline {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border);
+    }
+    .btn-outline:hover { background: #F1EAE3; }
+
+    .release-meta {
+      margin-top: 14px;
+      font-size: 13px;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .card.blush { background: #FBF1EF; }
+    .card.sage { background: #EFF4EE; }
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 19px;
+      font-weight: 800;
+    }
+    .card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+    .pill-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+    .pill-tag.warn {
+      background: var(--coral-soft);
+      border-color: #F2C4C2;
+      color: #8E2824;
+    }
+    .stack-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .guide {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .guide h2 {
+      margin: 0 0 14px;
+      font-size: 20px;
+      font-weight: 800;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      padding: 9px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bento-todo);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--ink);
+      color: #FFFFFF;
+      border-color: var(--ink);
+    }
+    .tab-panel { display: none; font-size: 14px; }
+    .tab-panel.active { display: block; }
+    .tab-panel ol {
+      margin: 8px 0 0;
+      padding-left: 20px;
+    }
+    .tab-panel li { margin-bottom: 8px; }
+    code {
+      background: var(--bento-todo);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    footer {
+      text-align: center;
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-top: 28px;
+    }
+    footer a { color: var(--ink); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <img src="./icon.png" alt="Logo Nhắc Nhở">
+        <div>
+          <div class="brand-title">Nhắc Nhở</div>
+          <div class="brand-sub">Lịch sinh hoạt · Thuốc giọng nói · Dinh dưỡng · Giấc ngủ</div>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <a href="./app/">Mở Bản Web (PWA)</a>
+        <a href="./privacy.html">Quyền riêng tư</a>
+        <a href="https://github.com/phidanghai-spec/nhac_nho" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <span class="eyebrow">100% Offline · Dành cho cả gia đình</span>
+      <h1>Trợ lý nhắc uống thuốc, ăn uống &amp; ngủ nghỉ cho mọi lứa tuổi</h1>
+      <p class="lead">
+        Bám đuổi nhắc uống thuốc bằng giọng nói tiếng Việt mỗi 5 phút đến khi bấm Đã uống,
+        lập lịch theo nhịp sinh học, thực đơn Việt cá nhân hóa và giao diện riêng cho
+        <strong>Tiêu chuẩn</strong>, <strong>Người lớn tuổi</strong> và <strong>Trẻ em</strong>.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="./app/">▶ Dùng ngay trên Web (PWA)</a>
+        <a class="btn btn-coral" href="https://github.com/phidanghai-spec/nhac_nho/releases/download/latest/NhacNho-unsigned.ipa">⬇ Tải iPhone (.ipa)</a>
+        <a class="btn btn-outline" href="https://github.com/phidanghai-spec/nhac_nho/releases/download/latest/NhacNho-android.apk">⬇ Tải Android (.apk)</a>
+      </div>
+      <div class="release-meta" id="releaseMeta">
+        Đang kiểm tra phiên bản tự động mới nhất từ GitHub Releases...
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="card blush">
+        <div>
+          <span class="pill-tag warn">iPhone / iPad (iOS 15+)</span>
+          <h2>Cài đặt &amp; Cập nhật trên iPhone</h2>
+          <p>
+            Nếu iPhone đã cài sẵn <strong>AltStore</strong> hoặc <strong>SideStore</strong>, bấm nút bên dưới trên Safari để tự thêm nguồn và cài đặt bản mới nhất. Nếu chưa cài, tải file <code>.ipa</code> về máy tính để đẩy qua AltServer / Sideloadly.
+          </p>
+        </div>
+        <div class="stack-actions">
+          <a class="btn btn-coral" href="altstore://install?url=https://github.com/phidanghai-spec/nhac_nho/releases/download/latest/NhacNho-unsigned.ipa">
+            📲 Cài ngay qua AltStore / SideStore
+          </a>
+          <a class="btn btn-outline" href="altstore://source?url=https://phidanghai-spec.github.io/nhac_nho/altstore-source.json">
+            🔄 Thêm nguồn tự động cập nhật (AltStore Source)
+          </a>
+          <a class="btn btn-outline" href="https://github.com/phidanghai-spec/nhac_nho/releases/download/latest/NhacNho-unsigned.ipa">
+            💻 Tải file NhacNho-unsigned.ipa (cho PC)
+          </a>
+        </div>
+      </article>
+
+      <article class="card sage">
+        <div>
+          <span class="pill-tag">Trình duyệt &amp; Android</span>
+          <h2>Dùng ngay bản Web hoặc Android</h2>
+          <p>
+            Trên iPhone không cần cáp máy tính, bạn có thể mở <strong>Bản Web (PWA)</strong> trên Safari rồi chọn <em>Chia sẻ → Thêm vào Màn hình chính</em> để xem lịch &amp; thực đơn. Trên Android chỉ cần tải file <code>.apk</code> cài trực tiếp.
+          </p>
+        </div>
+        <div class="stack-actions">
+          <a class="btn btn-primary" href="./app/">🌐 Mở ứng dụng Web (PWA)</a>
+          <a class="btn btn-outline" href="https://github.com/phidanghai-spec/nhac_nho/releases/download/latest/NhacNho-android.apk">
+            🤖 Tải file NhacNho-android.apk
+          </a>
+        </div>
+      </article>
+    </section>
+
+    <section class="guide">
+      <h2>Hướng dẫn cài đặt nhanh</h2>
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('ios-alt', this)">iPhone (AltStore / SideStore)</button>
+        <button class="tab-btn" onclick="switchTab('ios-pc', this)">iPhone (Từ máy tính Windows)</button>
+        <button class="tab-btn" onclick="switchTab('ios-pwa', this)">iPhone (Bản Web PWA)</button>
+        <button class="tab-btn" onclick="switchTab('android', this)">Android (.apk)</button>
+      </div>
+
+      <div id="tab-ios-alt" class="tab-panel active">
+        <ol>
+          <li>Đảm bảo iPhone đã cài sẵn <strong>AltStore</strong> hoặc <strong>SideStore</strong>.</li>
+          <li>Mở trang web này bằng <strong>Safari</strong> trên iPhone, bấm <strong>Thêm nguồn tự động cập nhật (AltStore Source)</strong> hoặc <strong>Cài ngay qua AltStore / SideStore</strong>.</li>
+          <li>Lần đầu cài app ngoài App Store trên iOS 16+, bật <strong>Cài đặt → Quyền riêng tư &amp; Bảo mật → Chế độ nhà phát triển</strong> và chọn <strong>Tin cậy</strong> trong <strong>Quản lý VPN &amp; Thiết bị</strong>.</li>
+        </ol>
+      </div>
+
+      <div id="tab-ios-pc" class="tab-panel">
+        <ol>
+          <li>Trên máy tính Windows, cài sẵn iTunes (bản <code>.exe</code> từ Apple), iCloud và <strong>AltServer</strong>.</li>
+          <li>Bấm <strong>Tải file NhacNho-unsigned.ipa (cho PC)</strong> ở thẻ trên.</li>
+          <li>Cắm cáp iPhone vào máy tính → giữ phím <code>Shift</code> + bấm biểu tượng hình thoi AltServer ở khay đồng hồ → chọn <strong>Sideload .ipa...</strong> và chọn file vừa tải.</li>
+        </ol>
+      </div>
+
+      <div id="tab-ios-pwa" class="tab-panel">
+        <ol>
+          <li>Mở nút <strong>Mở ứng dụng Web (PWA)</strong> bằng trình duyệt <strong>Safari</strong> trên iPhone.</li>
+          <li>Bấm biểu tượng <strong>Chia sẻ (Share)</strong> ở thanh dưới cùng → chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.</li>
+          <li><em>Lưu ý:</em> Bản Web PWA hoạt động mượt cho lịch trình, thực đơn và tủ thuốc nhưng iOS không cho phép trình duyệt phát chuông giọng nói nền khi khóa màn hình (cần cài bản <code>.ipa</code> hoặc TestFlight/App Store).</li>
+        </ol>
+      </div>
+
+      <div id="tab-android" class="tab-panel">
+        <ol>
+          <li>Bấm nút <strong>Tải file NhacNho-android.apk</strong> trực tiếp trên điện thoại Android.</li>
+          <li>Mở file vừa tải và cho phép cài đặt từ nguồn trình duyệt nếu máy hỏi.</li>
+          <li>Mở app, cấp quyền Thông báo để nhận đầy đủ chuông giọng nói <em>"Uống thuốc! Uống thuốc!"</em> mỗi 5 phút.</li>
+        </ol>
+      </div>
+    </section>
+
+    <footer>
+      Ứng dụng 100% Offline · Không thu thập dữ liệu cá nhân ·
+      <a href="./privacy.html">Chính sách Quyền riêng tư</a> ·
+      <a href="https://github.com/phidanghai-spec/nhac_nho/releases" target="_blank" rel="noopener">Tất cả bản phát hành</a>
+    </footer>
+  </div>
+
+  <script>
+    function switchTab(id, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + id).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    fetch('https://api.github.com/repos/phidanghai-spec/nhac_nho/releases/tags/latest')
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        const el = document.getElementById('releaseMeta');
+        if (!data || !data.assets || !data.assets.length) {
+          el.textContent = 'Bản phát hành tự động sẽ sẵn sàng ngay sau khi GitHub Actions build xong.';
+          return;
+        }
+        const parts = data.assets.map(a => `${a.name} (${(a.size / 1048576).toFixed(1)} MB)`);
+        const updated = new Date(data.published_at || data.created_at).toLocaleString('vi-VN');
+        el.textContent = `Cập nhật gần nhất: ${updated} · ${parts.join(' · ')}`;
+      })
+      .catch(() => {
+        document.getElementById('releaseMeta').textContent =
+          'Link tải luôn trỏ tới bản phát hành mới nhất (tag: latest).';
+      });
+  </script>
+</body>
+</html>
