@@ -4,10 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/app_flavor.dart';
 import '../domain/entities/reminder.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/medication_cabinet_screen.dart';
+import 'screens/meds_settings_screen.dart';
+import 'screens/meds_today_screen.dart';
 import 'screens/onboarding_wizard_screen.dart';
 import 'screens/preset_recommendation_screen.dart';
 import 'screens/reminder_form_screen.dart';
@@ -15,8 +18,56 @@ import 'screens/settings_screen.dart';
 import 'screens/sleep_planner_screen.dart';
 import 'screens/stats_screen.dart';
 
-GoRouter createAppRouter({String initialLocation = '/home'}) {
+GoRouter createAppRouter({
+  String initialLocation = '/home',
+  bool? medsOnlyOverride,
+}) {
   final rootNavigatorKey = GlobalKey<NavigatorState>();
+  final isMedsOnly = medsOnlyOverride ?? AppFlavor.isMedsOnly;
+
+  if (isMedsOnly) {
+    return GoRouter(
+      navigatorKey: rootNavigatorKey,
+      initialLocation: initialLocation,
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (context, state, navigationShell) {
+            return _AppShellScaffold(
+              navigationShell: navigationShell,
+              isMedsOnly: true,
+            );
+          },
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/meds-today',
+                  builder: (context, state) => const MedsTodayScreen(),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/meds',
+                  builder: (context, state) => const MedicationCabinetScreen(),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/meds-settings',
+                  builder: (context, state) => const MedsSettingsScreen(),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   return GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: initialLocation,
@@ -41,7 +92,10 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return _AppShellScaffold(navigationShell: navigationShell);
+          return _AppShellScaffold(
+            navigationShell: navigationShell,
+            isMedsOnly: false,
+          );
         },
         branches: [
           StatefulShellBranch(
@@ -104,9 +158,13 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
 }
 
 class _AppShellScaffold extends StatelessWidget {
-  const _AppShellScaffold({required this.navigationShell});
+  const _AppShellScaffold({
+    required this.navigationShell,
+    required this.isMedsOnly,
+  });
 
   final StatefulNavigationShell navigationShell;
+  final bool isMedsOnly;
 
   void _onSelect(int index) {
     navigationShell.goBranch(
@@ -115,8 +173,105 @@ class _AppShellScaffold extends StatelessWidget {
     );
   }
 
+  static const _medsRailDestinations = [
+    NavigationRailDestination(
+      icon: Icon(LucideIcons.calendarCheck),
+      selectedIcon: Icon(LucideIcons.calendarCheck),
+      label: Text('Uống thuốc'),
+    ),
+    NavigationRailDestination(
+      icon: Icon(LucideIcons.pill),
+      selectedIcon: Icon(LucideIcons.pill),
+      label: Text('Tủ thuốc'),
+    ),
+    NavigationRailDestination(
+      icon: Icon(LucideIcons.settings),
+      selectedIcon: Icon(LucideIcons.settings),
+      label: Text('Cài đặt'),
+    ),
+  ];
+
+  static const _medsBarDestinations = [
+    NavigationDestination(
+      icon: Icon(LucideIcons.calendarCheck),
+      selectedIcon: Icon(LucideIcons.calendarCheck),
+      label: 'Uống thuốc',
+    ),
+    NavigationDestination(
+      icon: Icon(LucideIcons.pill),
+      selectedIcon: Icon(LucideIcons.pill),
+      label: 'Tủ thuốc',
+    ),
+    NavigationDestination(
+      icon: Icon(LucideIcons.settings),
+      selectedIcon: Icon(LucideIcons.settings),
+      label: 'Cài đặt',
+    ),
+  ];
+
+  static const _fullRailDestinations = [
+    NavigationRailDestination(
+      icon: Icon(LucideIcons.calendarCheck),
+      selectedIcon: Icon(LucideIcons.calendarCheck),
+      label: Text('Hôm nay'),
+    ),
+    NavigationRailDestination(
+      icon: Icon(LucideIcons.pill),
+      selectedIcon: Icon(LucideIcons.pill),
+      label: Text('Tủ thuốc'),
+    ),
+    NavigationRailDestination(
+      icon: Icon(LucideIcons.moon),
+      selectedIcon: Icon(LucideIcons.moon),
+      label: Text('Ngủ & Ăn'),
+    ),
+    NavigationRailDestination(
+      icon: Icon(LucideIcons.chartPie),
+      selectedIcon: Icon(LucideIcons.chartPie),
+      label: Text('Báo cáo'),
+    ),
+    NavigationRailDestination(
+      icon: Icon(LucideIcons.settings),
+      selectedIcon: Icon(LucideIcons.settings),
+      label: Text('Cài đặt'),
+    ),
+  ];
+
+  static const _fullBarDestinations = [
+    NavigationDestination(
+      icon: Icon(LucideIcons.calendarCheck),
+      selectedIcon: Icon(LucideIcons.calendarCheck),
+      label: 'Hôm nay',
+    ),
+    NavigationDestination(
+      icon: Icon(LucideIcons.pill),
+      selectedIcon: Icon(LucideIcons.pill),
+      label: 'Tủ thuốc',
+    ),
+    NavigationDestination(
+      icon: Icon(LucideIcons.moon),
+      selectedIcon: Icon(LucideIcons.moon),
+      label: 'Ngủ & Ăn',
+    ),
+    NavigationDestination(
+      icon: Icon(LucideIcons.chartPie),
+      selectedIcon: Icon(LucideIcons.chartPie),
+      label: 'Báo cáo',
+    ),
+    NavigationDestination(
+      icon: Icon(LucideIcons.settings),
+      selectedIcon: Icon(LucideIcons.settings),
+      label: 'Cài đặt',
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
+    final railDestinations =
+        isMedsOnly ? _medsRailDestinations : _fullRailDestinations;
+    final barDestinations =
+        isMedsOnly ? _medsBarDestinations : _fullBarDestinations;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final useRail = constraints.maxWidth >= 720;
@@ -129,33 +284,7 @@ class _AppShellScaffold extends StatelessWidget {
                   selectedIndex: navigationShell.currentIndex,
                   onDestinationSelected: _onSelect,
                   labelType: NavigationRailLabelType.all,
-                  destinations: const [
-                    NavigationRailDestination(
-                      icon: Icon(LucideIcons.calendarCheck),
-                      selectedIcon: Icon(LucideIcons.calendarCheck),
-                      label: Text('Hôm nay'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(LucideIcons.pill),
-                      selectedIcon: Icon(LucideIcons.pill),
-                      label: Text('Tủ thuốc'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(LucideIcons.moon),
-                      selectedIcon: Icon(LucideIcons.moon),
-                      label: Text('Ngủ & Ăn'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(LucideIcons.chartPie),
-                      selectedIcon: Icon(LucideIcons.chartPie),
-                      label: Text('Báo cáo'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(LucideIcons.settings),
-                      selectedIcon: Icon(LucideIcons.settings),
-                      label: Text('Cài đặt'),
-                    ),
-                  ],
+                  destinations: railDestinations,
                 ),
                 const VerticalDivider(width: 1),
                 Expanded(child: navigationShell),
@@ -169,33 +298,7 @@ class _AppShellScaffold extends StatelessWidget {
           bottomNavigationBar: NavigationBar(
             selectedIndex: navigationShell.currentIndex,
             onDestinationSelected: _onSelect,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(LucideIcons.calendarCheck),
-                selectedIcon: Icon(LucideIcons.calendarCheck),
-                label: 'Hôm nay',
-              ),
-              NavigationDestination(
-                icon: Icon(LucideIcons.pill),
-                selectedIcon: Icon(LucideIcons.pill),
-                label: 'Tủ thuốc',
-              ),
-              NavigationDestination(
-                icon: Icon(LucideIcons.moon),
-                selectedIcon: Icon(LucideIcons.moon),
-                label: 'Ngủ & Ăn',
-              ),
-              NavigationDestination(
-                icon: Icon(LucideIcons.chartPie),
-                selectedIcon: Icon(LucideIcons.chartPie),
-                label: 'Báo cáo',
-              ),
-              NavigationDestination(
-                icon: Icon(LucideIcons.settings),
-                selectedIcon: Icon(LucideIcons.settings),
-                label: 'Cài đặt',
-              ),
-            ],
+            destinations: barDestinations,
           ),
         );
       },

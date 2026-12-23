@@ -52,11 +52,78 @@ class MedicationPlanner {
     return ClockTime.parse(settings.breakfastTime);
   }
 
+  /// Tạo danh sách tất cả [ClockTime] theo lịch cho [MedicationItem] để hiển thị trong tủ thuốc.
+  static List<ClockTime> computeAllAnchoredTimes(
+    MedicationItem item,
+    UserSettings settings,
+  ) {
+    final fallback = ClockTime(item.hour, item.minute);
+    if (_isSingleSlotTiming(item.mealTiming)) {
+      return [
+        computeAnchoredTime(
+          timing: item.mealTiming,
+          settings: settings,
+          fallback: fallback,
+          slotIndex: item.activeSlotIndices.first,
+        ),
+      ];
+    }
+    return [
+      for (final slotIndex in item.activeSlotIndices)
+        computeAnchoredTime(
+          timing: item.mealTiming,
+          settings: settings,
+          fallback: fallback,
+          slotIndex: slotIndex,
+        ),
+    ];
+  }
+
+  static bool _isSingleSlotTiming(MedicationMealTiming timing) {
+    return timing == MedicationMealTiming.fixedTime ||
+        timing == MedicationMealTiming.emptyStomach ||
+        timing == MedicationMealTiming.beforeSleep;
+  }
+
+  static String _slotLabel(int slotIndex) {
+    if (slotIndex == 1) return 'Trưa';
+    if (slotIndex >= 2) return 'Tối';
+    return 'Sáng';
+  }
+
+  /// Tạo danh sách [Reminder] cho toàn bộ các cử uống trong ngày của [MedicationItem].
+  static List<Reminder> buildRemindersFromMedication(
+    MedicationItem item,
+    UserSettings settings,
+  ) {
+    final slots = item.activeSlotIndices;
+    if (_isSingleSlotTiming(item.mealTiming)) {
+      return [
+        buildReminderFromMedication(
+          item,
+          settings,
+          slotIndex: slots.first,
+        ),
+      ];
+    }
+    final includeSlotLabel = slots.length > 1;
+    return [
+      for (final slotIndex in slots)
+        buildReminderFromMedication(
+          item,
+          settings,
+          slotIndex: slotIndex,
+          slotLabel: includeSlotLabel ? _slotLabel(slotIndex) : null,
+        ),
+    ];
+  }
+
   /// Tạo [Reminder] liên kết với [MedicationItem] để hiển thị trên lịch và đặt thông báo ưu tiên cao nhất.
   static Reminder buildReminderFromMedication(
     MedicationItem item,
     UserSettings settings, {
     int slotIndex = 0,
+    String? slotLabel,
   }) {
     final anchored = computeAnchoredTime(
       timing: item.mealTiming,
@@ -76,9 +143,11 @@ class MedicationPlanner {
     }
 
     final normalizedName = item.name.trim();
-    final title = normalizedName.toLowerCase().startsWith('uống')
+    final baseTitle = normalizedName.toLowerCase().startsWith('uống')
         ? normalizedName
         : 'Uống thuốc: $normalizedName';
+    final title =
+        slotLabel != null ? '$baseTitle ($slotLabel)' : baseTitle;
 
     return Reminder(
       title: title,

@@ -1,4 +1,4 @@
-// Cấu hình và khởi tạo SQLite (sqflite) cho bảng reminders, completion_logs và medications (schema v2).
+// Cấu hình và khởi tạo SQLite (sqflite) cho bảng reminders, completion_logs và medications (schema v3).
 
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -11,7 +11,7 @@ class AppDatabase {
         _customPath = dbPath;
 
   static const String _dbName = 'nhac_nho.db';
-  static const int _dbVersion = 2;
+  static const int _dbVersion = 3;
 
   static const String remindersTable = 'reminders';
   static const String completionLogsTable = 'completion_logs';
@@ -92,6 +92,17 @@ class AppDatabase {
             }
             await _createMedicationsTable(db);
           }
+          if (oldVersion < 3) {
+            final medColumns =
+                await db.rawQuery('PRAGMA table_info($medicationsTable)');
+            final medColumnNames =
+                medColumns.map((row) => row['name'] as String?).toSet();
+            if (!medColumnNames.contains('mealSlotsMask')) {
+              await db.execute(
+                'ALTER TABLE $medicationsTable ADD COLUMN mealSlotsMask INTEGER NOT NULL DEFAULT 1',
+              );
+            }
+          }
         },
       ),
     );
@@ -110,6 +121,7 @@ class AppDatabase {
         minute INTEGER NOT NULL,
         repeat TEXT NOT NULL,
         weekdaysMask INTEGER NOT NULL DEFAULT 0,
+        mealSlotsMask INTEGER NOT NULL DEFAULT 1,
         durationDays INTEGER,
         remainingDoses INTEGER,
         lowStockThreshold INTEGER NOT NULL DEFAULT 5,

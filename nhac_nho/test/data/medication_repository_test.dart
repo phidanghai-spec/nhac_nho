@@ -225,5 +225,118 @@ void main() {
         await upgradedDb.close();
       }
     });
+
+    test('nâng cấp từ schema v2 lên v3 giữ nguyên thuốc cũ và thêm cột mealSlotsMask', () async {
+      final dbPath = p.join(tempDir.path, 'legacy_v2.db');
+
+      final legacyV2Db = await databaseFactoryFfi.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(
+          version: 2,
+          onCreate: (db, version) async {
+            await db.execute('''
+              CREATE TABLE reminders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                note TEXT,
+                category TEXT NOT NULL,
+                isRoutine INTEGER NOT NULL DEFAULT 0,
+                priority INTEGER NOT NULL DEFAULT 2,
+                hour INTEGER NOT NULL,
+                minute INTEGER NOT NULL,
+                repeat TEXT NOT NULL,
+                intervalMinutes INTEGER,
+                endHour INTEGER,
+                endMinute INTEGER,
+                weekdaysMask INTEGER NOT NULL DEFAULT 0,
+                date TEXT,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                createdAt TEXT NOT NULL,
+                medicationId INTEGER,
+                mealTiming TEXT
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE completion_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                reminderId INTEGER NOT NULL,
+                date TEXT NOT NULL,
+                status TEXT NOT NULL,
+                completedAt TEXT NOT NULL,
+                UNIQUE(reminderId, date),
+                FOREIGN KEY(reminderId) REFERENCES reminders(id) ON DELETE CASCADE
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE medications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                dosageText TEXT NOT NULL,
+                form TEXT NOT NULL,
+                pillColor TEXT NOT NULL,
+                mealTiming TEXT NOT NULL,
+                hour INTEGER NOT NULL,
+                minute INTEGER NOT NULL,
+                repeat TEXT NOT NULL,
+                weekdaysMask INTEGER NOT NULL DEFAULT 0,
+                durationDays INTEGER,
+                remainingDoses INTEGER,
+                lowStockThreshold INTEGER NOT NULL DEFAULT 5,
+                doctorNote TEXT,
+                requiresAdultConfirm INTEGER NOT NULL DEFAULT 0,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                createdAt TEXT NOT NULL
+              )
+            ''');
+          },
+        ),
+      );
+
+      await legacyV2Db.insert('medications', {
+        'name': 'Metformin 500mg',
+        'dosageText': '1 viên',
+        'form': 'tablet',
+        'pillColor': 'white',
+        'mealTiming': 'afterMeal30m',
+        'hour': 7,
+        'minute': 30,
+        'repeat': 'daily',
+        'weekdaysMask': 0,
+        'lowStockThreshold': 5,
+        'requiresAdultConfirm': 0,
+        'enabled': 1,
+        'createdAt': '2026-11-01T06:00:00.000Z',
+      });
+      await legacyV2Db.close();
+
+      final upgradedDb = AppDatabase(
+        factory: databaseFactoryFfi,
+        dbPath: dbPath,
+      );
+      final medRepo = MedicationRepositoryImpl(upgradedDb);
+
+      try {
+        final existingMeds = await medRepo.getAll();
+        expect(existingMeds, hasLength(1));
+        expect(existingMeds.first.name, 'Metformin 500mg');
+        expect(existingMeds.first.mealSlotsMask, 1);
+
+        final multiDoseId = await medRepo.insert(
+          const MedicationItem(
+            name: 'Amlodipin',
+            dosageText: '1 viên',
+            hour: 7,
+            minute: 30,
+            mealSlotsMask: 5,
+            createdAt: '2026-11-18T06:00:00.000Z',
+          ),
+        );
+        final savedMulti = await medRepo.getById(multiDoseId);
+        expect(savedMulti, isNotNull);
+        expect(savedMulti!.mealSlotsMask, 5);
+      } finally {
+        await upgradedDb.close();
+      }
+    });
   });
 }

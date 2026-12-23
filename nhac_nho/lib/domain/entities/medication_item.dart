@@ -73,6 +73,7 @@ class MedicationItem {
     required this.minute,
     this.repeat = RepeatType.daily,
     this.weekdaysMask = 0,
+    this.mealSlotsMask = 1,
     this.durationDays,
     this.remainingDoses,
     this.lowStockThreshold = 5,
@@ -95,6 +96,10 @@ class MedicationItem {
   /// Bit 0 = Thứ 2 .. Bit 6 = Chủ nhật.
   final int weekdaysMask;
 
+  /// Bitmask cho các cử uống thuốc trong ngày khi neo theo bữa ăn:
+  /// bit 0 (1) = Sáng, bit 1 (2) = Trưa, bit 2 (4) = Tối.
+  final int mealSlotsMask;
+
   /// Null nghĩa là uống duy trì lâu dài (không giới hạn số ngày).
   final int? durationDays;
 
@@ -113,6 +118,16 @@ class MedicationItem {
   bool get isLowStock =>
       remainingDoses != null && remainingDoses! <= lowStockThreshold;
 
+  /// Danh sách chỉ số cử uống trong ngày đã sắp xếp (0=Sáng, 1=Trưa, 2=Tối).
+  /// Nếu [mealSlotsMask] == 0 thì mặc định fallback về `[0]`.
+  List<int> get activeSlotIndices {
+    final indices = <int>[];
+    if ((mealSlotsMask & 1) != 0) indices.add(0);
+    if ((mealSlotsMask & 2) != 0) indices.add(1);
+    if ((mealSlotsMask & 4) != 0) indices.add(2);
+    return indices.isEmpty ? const [0] : indices;
+  }
+
   MedicationItem copyWith({
     int? id,
     bool clearId = false,
@@ -125,6 +140,7 @@ class MedicationItem {
     int? minute,
     RepeatType? repeat,
     int? weekdaysMask,
+    int? mealSlotsMask,
     int? durationDays,
     bool clearDurationDays = false,
     int? remainingDoses,
@@ -147,6 +163,7 @@ class MedicationItem {
       minute: minute ?? this.minute,
       repeat: repeat ?? this.repeat,
       weekdaysMask: weekdaysMask ?? this.weekdaysMask,
+      mealSlotsMask: mealSlotsMask ?? this.mealSlotsMask,
       durationDays:
           clearDurationDays ? null : (durationDays ?? this.durationDays),
       remainingDoses:
@@ -171,6 +188,7 @@ class MedicationItem {
       'minute': minute,
       'repeat': repeat.name,
       'weekdaysMask': weekdaysMask,
+      'mealSlotsMask': mealSlotsMask,
       'durationDays': durationDays,
       'remainingDoses': remainingDoses,
       'lowStockThreshold': lowStockThreshold,
@@ -182,6 +200,9 @@ class MedicationItem {
   }
 
   factory MedicationItem.fromMap(Map<String, Object?> map) {
+    final hour = map['hour'] as int;
+    final rawMask = map['mealSlotsMask'] as int?;
+    final mealSlotsMask = rawMask ?? (hour >= 16 ? 4 : (hour >= 11 ? 2 : 1));
     return MedicationItem(
       id: map['id'] as int?,
       name: map['name'] as String,
@@ -189,10 +210,11 @@ class MedicationItem {
       form: MedicationForm.fromString(map['form'] as String?),
       pillColor: PillColor.fromString(map['pillColor'] as String?),
       mealTiming: MedicationMealTiming.fromString(map['mealTiming'] as String?),
-      hour: map['hour'] as int,
+      hour: hour,
       minute: map['minute'] as int,
       repeat: RepeatType.fromString(map['repeat'] as String? ?? 'daily'),
       weekdaysMask: map['weekdaysMask'] as int? ?? 0,
+      mealSlotsMask: mealSlotsMask,
       durationDays: map['durationDays'] as int?,
       remainingDoses: map['remainingDoses'] as int?,
       lowStockThreshold: map['lowStockThreshold'] as int? ?? 5,
@@ -217,6 +239,7 @@ class MedicationItem {
         other.minute == minute &&
         other.repeat == repeat &&
         other.weekdaysMask == weekdaysMask &&
+        other.mealSlotsMask == mealSlotsMask &&
         other.durationDays == durationDays &&
         other.remainingDoses == remainingDoses &&
         other.lowStockThreshold == lowStockThreshold &&
@@ -238,6 +261,7 @@ class MedicationItem {
         minute,
         repeat,
         weekdaysMask,
+        mealSlotsMask,
         durationDays,
         remainingDoses,
         lowStockThreshold,

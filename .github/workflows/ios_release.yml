@@ -85,17 +85,42 @@ jobs:
           path: nhac_nho/build/ios/sideload/NhacNho-unsigned.ipa
           retention-days: 14
 
-      - name: Publish unsigned IPA to latest GitHub Release
+      - name: Build Meds-Only Senior Edition (Nhắc Thuốc)
+        if: ${{ !inputs.upload_testflight }}
+        run: |
+          sed -i '' 's/com\.phidang\.nhacNho/com.phidang.nhacNhoThuoc/g' ios/Runner.xcodeproj/project.pbxproj
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Nhắc Thuốc" ios/Runner/Info.plist
+          flutter build ipa --release --no-codesign --dart-define=APP_FLAVOR=meds_only
+          mkdir -p build/ios/sideload_meds/Payload
+          cp -R build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app build/ios/sideload_meds/Payload/
+          cd build/ios/sideload_meds
+          zip -qry NhacThuoc-unsigned.ipa Payload
+          ls -lh NhacThuoc-unsigned.ipa
+
+      - name: Upload Meds-Only IPA artifact
+        if: ${{ !inputs.upload_testflight }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: NhacThuoc-iOS-unsigned-ipa
+          path: nhac_nho/build/ios/sideload_meds/NhacThuoc-unsigned.ipa
+          retention-days: 14
+
+      - name: Publish unsigned IPAs to latest GitHub Release
         if: ${{ !inputs.upload_testflight && github.event_name == 'push' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest build/ios/sideload/NhacNho-unsigned.ipa --clobber
+            gh release upload latest \
+              build/ios/sideload/NhacNho-unsigned.ipa \
+              build/ios/sideload_meds/NhacThuoc-unsigned.ipa \
+              --clobber
           else
-            gh release create latest build/ios/sideload/NhacNho-unsigned.ipa \
+            gh release create latest \
+              build/ios/sideload/NhacNho-unsigned.ipa \
+              build/ios/sideload_meds/NhacThuoc-unsigned.ipa \
               --title "Nhắc Nhở — Bản phát hành tự động mới nhất" \
-              --notes "Tự động đóng gói file cài đặt mới nhất cho iOS (.ipa) và Android (.apk)."
+              --notes "Tự động đóng gói 2 phiên bản: Nhắc Nhở (Đầy đủ) và Nhắc Thuốc (Người lớn tuổi) cho iOS (.ipa) và Android (.apk)."
           fi
 
       # -----------------------------------------------------------------------

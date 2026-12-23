@@ -10,7 +10,6 @@ import '../../core/time_utils.dart';
 import '../../domain/entities/medication_item.dart';
 import '../../domain/entities/user_settings.dart';
 import '../../domain/logic/medication_planner.dart';
-import '../../domain/logic/sleep_planner.dart';
 import '../theme/app_theme.dart';
 import 'pill_visual_badge.dart';
 
@@ -50,10 +49,18 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
   late MedicationForm _form;
   late PillColor _pillColor;
   late MedicationMealTiming _mealTiming;
-  late int _mealSlotIndex; // 0 = Sáng, 1 = Trưa, 2 = Tối
+  late Set<int> _selectedMealSlots; // 0 = Sáng, 1 = Trưa, 2 = Tối
   late TimeOfDay _fixedTime;
   late bool _requiresAdultConfirm;
   bool _saving = false;
+
+  static const List<String> _quickDosages = [
+    '1/2 viên',
+    '1 viên',
+    '2 viên',
+    '5 ml',
+    '1 gói',
+  ];
 
   bool get _isEditing => widget.initialItem != null;
 
@@ -62,13 +69,21 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
       _mealTiming == MedicationMealTiming.withMeal ||
       _mealTiming == MedicationMealTiming.afterMeal30m;
 
+  int get _mealSlotsMask {
+    var mask = 0;
+    if (_selectedMealSlots.contains(0)) mask |= 1;
+    if (_selectedMealSlots.contains(1)) mask |= 2;
+    if (_selectedMealSlots.contains(2)) mask |= 4;
+    return mask == 0 ? 1 : mask;
+  }
+
   @override
   void initState() {
     super.initState();
     final item = widget.initialItem;
     _nameController = TextEditingController(text: item?.name ?? '');
     _dosageController = TextEditingController(
-      text: item?.dosageText ?? '1 viên / lần',
+      text: item?.dosageText ?? '1 viên',
     );
     _stockController = TextEditingController(
       text: item?.remainingDoses?.toString() ?? '30',
@@ -77,7 +92,8 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
     _form = item?.form ?? MedicationForm.tablet;
     _pillColor = item?.pillColor ?? PillColor.coral;
     _mealTiming = item?.mealTiming ?? MedicationMealTiming.afterMeal30m;
-    _mealSlotIndex = _inferMealSlot(item);
+    _selectedMealSlots =
+        item == null ? {0} : item.activeSlotIndices.toSet();
     _fixedTime = TimeOfDay(
       hour: item?.hour ?? 8,
       minute: item?.minute ?? 0,
@@ -85,11 +101,29 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
     _requiresAdultConfirm = item?.requiresAdultConfirm ?? false;
   }
 
-  int _inferMealSlot(MedicationItem? item) {
-    if (item == null) return 0;
-    if (item.hour >= 16) return 2;
-    if (item.hour >= 11) return 1;
-    return 0;
+  void _toggleMealSlot(int slot, bool selected) {
+    setState(() {
+      if (selected) {
+        _selectedMealSlots.add(slot);
+      } else if (_selectedMealSlots.length > 1) {
+        _selectedMealSlots.remove(slot);
+      }
+    });
+  }
+
+  MedicationItem _buildPreviewItem() {
+    return MedicationItem(
+      id: widget.initialItem?.id,
+      name: _nameController.text.trim(),
+      dosageText: _dosageController.text.trim(),
+      form: _form,
+      pillColor: _pillColor,
+      mealTiming: _mealTiming,
+      hour: _fixedTime.hour,
+      minute: _fixedTime.minute,
+      mealSlotsMask: _mealSlotsMask,
+      createdAt: widget.initialItem?.createdAt ?? '',
+    );
   }
 
   @override
@@ -120,12 +154,12 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
     setState(() => _saving = true);
 
     try {
-      final anchored = MedicationPlanner.computeAnchoredTime(
-        timing: _mealTiming,
-        settings: settings,
-        fallback: ClockTime(_fixedTime.hour, _fixedTime.minute),
-        slotIndex: _mealSlotIndex,
+      final previewTimes = MedicationPlanner.computeAllAnchoredTimes(
+        _buildPreviewItem(),
+        settings,
       );
+      final firstTime = previewTimes.first;
+      final timesText = previewTimes.map((t) => t.format24h()).join(' · ');
       final stockText = _stockController.text.trim();
       final remaining = stockText.isEmpty ? null : int.tryParse(stockText);
       final noteText = _noteController.text.trim();
@@ -137,8 +171,9 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
         form: _form,
         pillColor: _pillColor,
         mealTiming: _mealTiming,
-        hour: anchored.hour,
-        minute: anchored.minute,
+        hour: firstTime.hour,
+        minute: firstTime.minute,
+        mealSlotsMask: _mealSlotsMask,
         remainingDoses: remaining,
         lowStockThreshold: widget.initialItem?.lowStockThreshold ?? 5,
         doctorNote: noteText.isEmpty ? null : noteText,
@@ -150,9 +185,9 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
 
       final notifier = ref.read(medicationListProvider.notifier);
       if (_isEditing) {
-        await notifier.updateMedication(item, slotIndex: _mealSlotIndex);
+        await notifier.updateMedication(item);
       } else {
-        await notifier.addMedication(item, slotIndex: _mealSlotIndex);
+        await notifier.addMedication(item);
       }
 
       if (mounted) {
@@ -161,8 +196,8 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
           SnackBar(
             content: Text(
               _isEditing
-                  ? 'Đã cập nhật thuốc "${item.name}" (${anchored.format24h()})'
-                  : 'Đã thêm "${item.name}" và hẹn nhắc lúc ${anchored.format24h()}',
+                  ? 'Đã cập nhật thuốc "${item.name}" ($timesText)'
+                  : 'Đã thêm "${item.name}" và hẹn nhắc lúc $timesText',
             ),
           ),
         );
@@ -180,12 +215,11 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
     final settings =
         ref.watch(userSettingsProvider).value ?? const UserSettings();
     final palette = BentoPalette.of(context, persona: settings.personaMode);
-    final previewTime = MedicationPlanner.computeAnchoredTime(
-      timing: _mealTiming,
-      settings: settings,
-      fallback: ClockTime(_fixedTime.hour, _fixedTime.minute),
-      slotIndex: _mealSlotIndex,
+    final previewTimes = MedicationPlanner.computeAllAnchoredTimes(
+      _buildPreviewItem(),
+      settings,
     );
+    final previewText = previewTimes.map((t) => t.format24h()).join(' · ');
 
     return Padding(
       padding: EdgeInsets.only(
@@ -254,6 +288,22 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
                   }
                   return null;
                 },
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _quickDosages.map((dose) {
+                  return ChoiceChip(
+                    label: Text(dose),
+                    selected: _dosageController.text.trim() == dose,
+                    onSelected: (_) {
+                      setState(() {
+                        _dosageController.text = dose;
+                      });
+                    },
+                  );
+                }).toList(),
               ),
               const SizedBox(height: 16),
               Text('Dạng thuốc', style: theme.textTheme.titleMedium),
@@ -336,26 +386,29 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
               ),
               if (_usesMealSlot) ...[
                 const SizedBox(height: 12),
-                Text('Chọn bữa ăn neo lịch', style: theme.textTheme.labelLarge),
+                Text(
+                  'Chọn các bữa uống trong ngày (có thể chọn nhiều)',
+                  style: theme.textTheme.labelLarge,
+                ),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    ChoiceChip(
+                    FilterChip(
                       label: Text('Sáng (${settings.breakfastTime})'),
-                      selected: _mealSlotIndex == 0,
-                      onSelected: (_) => setState(() => _mealSlotIndex = 0),
+                      selected: _selectedMealSlots.contains(0),
+                      onSelected: (v) => _toggleMealSlot(0, v),
                     ),
-                    ChoiceChip(
+                    FilterChip(
                       label: Text('Trưa (${settings.lunchTime})'),
-                      selected: _mealSlotIndex == 1,
-                      onSelected: (_) => setState(() => _mealSlotIndex = 1),
+                      selected: _selectedMealSlots.contains(1),
+                      onSelected: (v) => _toggleMealSlot(1, v),
                     ),
-                    ChoiceChip(
+                    FilterChip(
                       label: Text('Tối (${settings.dinnerTime})'),
-                      selected: _mealSlotIndex == 2,
-                      onSelected: (_) => setState(() => _mealSlotIndex = 2),
+                      selected: _selectedMealSlots.contains(2),
+                      onSelected: (v) => _toggleMealSlot(2, v),
                     ),
                   ],
                 ),
@@ -395,7 +448,7 @@ class _MedicationFormSheetState extends ConsumerState<MedicationFormSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Giờ nhắc dự kiến: ${previewTime.format24h()}',
+                            'Giờ nhắc dự kiến: $previewText',
                             style: theme.textTheme.titleMedium?.copyWith(
                               color: palette.accentCoral,
                               fontWeight: FontWeight.w800,

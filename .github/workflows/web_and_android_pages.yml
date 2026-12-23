@@ -46,20 +46,23 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build Android Release APK
-        run: flutter build apk --release
+      - name: Build Android Release APKs (Full + Meds-Only)
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk NhacNho-android.apk
+          flutter build apk --release --dart-define=APP_FLAVOR=meds_only -PappFlavor=meds_only
+          cp build/app/outputs/flutter-apk/app-release.apk NhacThuoc-android.apk
 
-      - name: Publish Android APK to latest GitHub Release
+      - name: Publish Android APKs to latest GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk NhacNho-android.apk
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest NhacNho-android.apk --clobber
+            gh release upload latest NhacNho-android.apk NhacThuoc-android.apk --clobber
           else
-            gh release create latest NhacNho-android.apk \
+            gh release create latest NhacNho-android.apk NhacThuoc-android.apk \
               --title "Nhắc Nhở — Bản phát hành tự động mới nhất" \
-              --notes "Tự động đóng gói file cài đặt mới nhất cho iOS (.ipa) và Android (.apk)."
+              --notes "Tự động đóng gói 2 phiên bản: Nhắc Nhở (Đầy đủ) và Nhắc Thuốc (Người lớn tuổi) cho iOS (.ipa) và Android (.apk)."
           fi
 
   deploy-pages:
@@ -79,17 +82,19 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Build Flutter Web (PWA)
+      - name: Build Flutter Web PWAs (Full + Meds-Only)
         working-directory: nhac_nho
         run: |
           flutter pub get
           flutter build web --release --base-href "/nhac_nho/app/"
+          mkdir -p ../_site/app ../_site/meds
+          cp -R build/web/* ../_site/app/
+          flutter build web --release --base-href "/nhac_nho/meds/" --dart-define=APP_FLAVOR=meds_only
+          cp -R build/web/* ../_site/meds/
 
       - name: Assemble GitHub Pages site
         run: |
-          mkdir -p _site/app
           cp -R site/* _site/
-          cp -R nhac_nho/build/web/* _site/app/
           cp nhac_nho/web/icons/Icon-512.png _site/icon.png
           NOW_ISO=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           sed -i "s/2026-12-11T00:00:00Z/$NOW_ISO/g" _site/altstore-source.json

@@ -1,18 +1,44 @@
 {
-  "name": "Nhắc Nhở — Nguồn cập nhật gia đình",
-  "subtitle": "Nhắc uống thuốc giọng nói, dinh dưỡng & giấc ngủ 100% Offline",
-  "description": "Nguồn cài đặt & tự động cập nhật ứng dụng Nhắc Nhở qua AltStore / SideStore trên iPhone.",
+  "name": "Nhắc Nhở & Nhắc Thuốc — Nguồn cập nhật gia đình",
+  "subtitle": "2 phiên bản: Nhắc Nhở (Đầy đủ) & Nhắc Thuốc (Chuyên biệt Người lớn tuổi)",
+  "description": "Nguồn cài đặt & tự động cập nhật ứng dụng Nhắc Nhở và Nhắc Thuốc qua AltStore / SideStore trên iPhone.",
   "identifier": "com.phidang.nhacNho.source",
   "sourceURL": "https://phidanghai-spec.github.io/nhac_nho/altstore-source.json",
   "website": "https://phidanghai-spec.github.io/nhac_nho/",
   "tintColor": "#6E8F6A",
   "apps": [
     {
-      "name": "Nhắc Nhở",
+      "name": "Nhắc Thuốc (Người lớn tuổi)",
+      "bundleIdentifier": "com.phidang.nhacNhoThuoc",
+      "developerName": "Phi Dang",
+      "subtitle": "Chuyên biệt nhắc uống thuốc đúng giờ, đúng liều, chữ to dễ nhìn",
+      "localizedDescription": "Phiên bản tối giản dành riêng cho người lớn tuổi: không cần đăng nhập, cỡ chữ lớn tương phản cao, hỗ trợ nhiều cữ Sáng/Trưa/Tối, hiện giờ đã uống để tránh uống nhầm 2 lần, chuông giọng nói 'Uống thuốc! Uống thuốc!' mỗi 5 phút và gửi báo cáo cho con cháu.",
+      "iconURL": "https://phidanghai-spec.github.io/nhac_nho/icon.png",
+      "tintColor": "#D15B56",
+      "category": "health-fitness",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-11T00:00:00Z",
+          "localizedDescription": "Bản chuyên biệt Người lớn tuổi mới nhất từ GitHub Releases.",
+          "downloadURL": "https://github.com/phidanghai-spec/nhac_nho/releases/download/latest/NhacThuoc-unsigned.ipa",
+          "size": 25000000,
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSUserNotificationsUsageDescription": "Gửi thông báo giọng nói nhắc uống thuốc đúng giờ, đúng liều trên thiết bị."
+        }
+      }
+    },
+    {
+      "name": "Nhắc Nhở (Đầy đủ tính năng)",
       "bundleIdentifier": "com.phidang.nhacNho",
       "developerName": "Phi Dang",
-      "subtitle": "Nhắc uống thuốc, ăn uống & giấc ngủ thông minh",
-      "localizedDescription": "Ứng dụng 100% Offline giúp nhắc uống thuốc bằng giọng nói tiếng Việt mỗi 5 phút, lập lịch sinh hoạt theo nhịp sinh học, gợi ý thực đơn Việt theo thể trạng và chế độ riêng cho Người lớn tuổi & Trẻ em.",
+      "subtitle": "Lịch sinh hoạt, Tủ thuốc, Dinh dưỡng & Giấc ngủ 100% Offline",
+      "localizedDescription": "Ứng dụng đầy đủ tính năng: lập lịch thông minh, nhắc uống thuốc giọng nói mỗi 5 phút, thực đơn Việt cá nhân hóa theo thể trạng, báo cáo sổ tay và 3 chế độ lứa tuổi.",
       "iconURL": "https://phidanghai-spec.github.io/nhac_nho/icon.png",
       "tintColor": "#6E8F6A",
       "category": "health-fitness",
@@ -20,7 +46,7 @@
         {
           "version": "1.0.0",
           "date": "2026-12-11T00:00:00Z",
-          "localizedDescription": "Bản phát hành tự động mới nhất từ GitHub Releases (giọng nói Uống thuốc!, thực đơn động, chế độ Người lớn tuổi & Trẻ em).",
+          "localizedDescription": "Bản đầy đủ tính năng mới nhất từ GitHub Releases.",
           "downloadURL": "https://github.com/phidanghai-spec/nhac_nho/releases/download/latest/NhacNho-unsigned.ipa",
           "size": 25000000,
           "minOSVersion": "15.0"

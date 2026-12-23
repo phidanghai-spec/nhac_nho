@@ -19,6 +19,7 @@ class ReminderState {
     required this.allReminders,
     required this.todayReminders,
     required this.todayLogs,
+    this.todayCompletedTimes = const {},
     required this.currentStreak,
     required this.routineRates7Days,
     required this.taskRates7Days,
@@ -28,6 +29,7 @@ class ReminderState {
   final List<Reminder> allReminders;
   final List<Reminder> todayReminders;
   final Map<int, CompletionStatus> todayLogs;
+  final Map<int, String> todayCompletedTimes;
   final int currentStreak;
   final Map<String, double> routineRates7Days;
   final Map<String, double> taskRates7Days;
@@ -86,6 +88,17 @@ class ReminderController extends AsyncNotifier<ReminderState> {
     final todayLogs = <int, CompletionStatus>{
       for (final log in todayLogList) log.reminderId: log.status,
     };
+    final todayCompletedTimes = <int, String>{};
+    for (final log in todayLogList) {
+      if (log.status == CompletionStatus.done) {
+        final parsed = DateTime.tryParse(log.completedAt);
+        if (parsed != null) {
+          final hh = parsed.hour.toString().padLeft(2, '0');
+          final mm = parsed.minute.toString().padLeft(2, '0');
+          todayCompletedTimes[log.reminderId] = '$hh:$mm';
+        }
+      }
+    }
 
     final rangeLogs =
         await reminderRepo.getCompletionLogsInRange(startKey, todayKey);
@@ -112,6 +125,7 @@ class ReminderController extends AsyncNotifier<ReminderState> {
       allReminders: all,
       todayReminders: todayList,
       todayLogs: todayLogs,
+      todayCompletedTimes: todayCompletedTimes,
       currentStreak: streak,
       routineRates7Days: routineRates,
       taskRates7Days: taskRates,

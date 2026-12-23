@@ -144,6 +144,110 @@ void main() {
     });
   });
 
+  group('MedicationPlanner multi-dose & computeAllAnchoredTimes', () {
+    test('buildRemindersFromMedication tạo 2 Reminder cho Sáng + Tối (mealSlotsMask = 5)', () {
+      const med = MedicationItem(
+        id: 12,
+        name: 'Amlodipin',
+        dosageText: '1 viên',
+        mealTiming: MedicationMealTiming.afterMeal30m,
+        hour: 7,
+        minute: 30,
+        mealSlotsMask: 5,
+        createdAt: '2026-11-18T06:00:00Z',
+      );
+
+      final reminders = MedicationPlanner.buildRemindersFromMedication(
+        med,
+        defaultSettings,
+      );
+
+      expect(reminders, hasLength(2));
+      expect(reminders[0].title, 'Uống thuốc: Amlodipin (Sáng)');
+      expect(reminders[0].hour, 7);
+      expect(reminders[0].minute, 30);
+      expect(reminders[1].title, 'Uống thuốc: Amlodipin (Tối)');
+      expect(reminders[1].hour, 19);
+      expect(reminders[1].minute, 0);
+    });
+
+    test('buildRemindersFromMedication giữ nguyên tiêu đề khi chỉ có 1 cử và chỉ tạo 1 Reminder cho fixedTime/beforeSleep/emptyStomach', () {
+      const singleSlot = MedicationItem(
+        id: 13,
+        name: 'Vitamin D3',
+        dosageText: '1 viên',
+        mealTiming: MedicationMealTiming.withMeal,
+        hour: 7,
+        minute: 0,
+        mealSlotsMask: 1,
+        createdAt: '2026-11-18T06:00:00Z',
+      );
+      final singleResult = MedicationPlanner.buildRemindersFromMedication(
+        singleSlot,
+        defaultSettings,
+      );
+      expect(singleResult, hasLength(1));
+      expect(singleResult.first.title, 'Uống thuốc: Vitamin D3');
+
+      for (final timing in [
+        MedicationMealTiming.fixedTime,
+        MedicationMealTiming.emptyStomach,
+        MedicationMealTiming.beforeSleep,
+      ]) {
+        final item = MedicationItem(
+          id: 14,
+          name: 'Thuốc đặc biệt',
+          dosageText: '1 viên',
+          mealTiming: timing,
+          hour: 10,
+          minute: 15,
+          mealSlotsMask: 7,
+          createdAt: '2026-11-18T06:00:00Z',
+        );
+        final res = MedicationPlanner.buildRemindersFromMedication(
+          item,
+          defaultSettings,
+        );
+        expect(res, hasLength(1));
+        expect(res.first.title, 'Uống thuốc: Thuốc đặc biệt');
+      }
+    });
+
+    test('computeAllAnchoredTimes trả về đầy đủ các giờ uống trong ngày', () {
+      const medAll3 = MedicationItem(
+        name: 'Kháng sinh',
+        dosageText: '1 viên',
+        mealTiming: MedicationMealTiming.beforeMeal30m,
+        hour: 7,
+        minute: 0,
+        mealSlotsMask: 7,
+        createdAt: '2026-11-18T06:00:00Z',
+      );
+      expect(
+        MedicationPlanner.computeAllAnchoredTimes(medAll3, defaultSettings),
+        const [
+          ClockTime(6, 30),
+          ClockTime(11, 30),
+          ClockTime(18, 0),
+        ],
+      );
+
+      const medSleep = MedicationItem(
+        name: 'Magie',
+        dosageText: '1 viên',
+        mealTiming: MedicationMealTiming.beforeSleep,
+        hour: 22,
+        minute: 0,
+        mealSlotsMask: 5,
+        createdAt: '2026-11-18T06:00:00Z',
+      );
+      expect(
+        MedicationPlanner.computeAllAnchoredTimes(medSleep, defaultSettings),
+        const [ClockTime(22, 30)],
+      );
+    });
+  });
+
   group('MedicationPlanner.formatCaregiverDailySummary', () {
     test('xuất báo cáo tiếng Việt đầy đủ trạng thái uống thuốc và cảnh báo sắp hết', () {
       const reminders = [
@@ -236,6 +340,55 @@ void main() {
       );
       expect(item.isLowStock, isTrue);
       expect(MedicationItem.fromMap(item.toMap()), item);
+    });
+
+    test('MedicationItem activeSlotIndices và fromMap tương thích ngược không có mealSlotsMask', () {
+      const maskZero = MedicationItem(
+        name: 'Test',
+        dosageText: '1 viên',
+        hour: 7,
+        minute: 0,
+        mealSlotsMask: 0,
+        createdAt: '2026-11-18T06:00:00Z',
+      );
+      expect(maskZero.activeSlotIndices, [0]);
+
+      const maskMorningEvening = MedicationItem(
+        name: 'Test',
+        dosageText: '1 viên',
+        hour: 7,
+        minute: 0,
+        mealSlotsMask: 5,
+        createdAt: '2026-11-18T06:00:00Z',
+      );
+      expect(maskMorningEvening.activeSlotIndices, [0, 2]);
+
+      final morningLegacy = MedicationItem.fromMap({
+        'name': 'Thuốc sáng',
+        'dosageText': '1 viên',
+        'hour': 7,
+        'minute': 30,
+        'createdAt': '2026-11-18T06:00:00Z',
+      });
+      expect(morningLegacy.mealSlotsMask, 1);
+
+      final lunchLegacy = MedicationItem.fromMap({
+        'name': 'Thuốc trưa',
+        'dosageText': '1 viên',
+        'hour': 12,
+        'minute': 0,
+        'createdAt': '2026-11-18T06:00:00Z',
+      });
+      expect(lunchLegacy.mealSlotsMask, 2);
+
+      final eveningLegacy = MedicationItem.fromMap({
+        'name': 'Thuốc tối',
+        'dosageText': '1 viên',
+        'hour': 19,
+        'minute': 0,
+        'createdAt': '2026-11-18T06:00:00Z',
+      });
+      expect(eveningLegacy.mealSlotsMask, 4);
     });
 
     test('UserSettings tương thích ngược khi map cũ không có personaMode/parentPin/caregiverNote', () {

@@ -520,4 +520,87 @@ void main() {
 
     verify(() => scheduler.rescheduleAll(any())).called(1);
   });
+
+  test('MedicationListController đồng bộ nhiều Reminder theo mealSlotsMask khi thêm và cập nhật', () async {
+    final medRepo = MockMedicationRepository();
+    when(() => medRepo.getAll()).thenAnswer((_) async => []);
+    when(() => medRepo.insert(any())).thenAnswer((_) async => 88);
+    when(() => medRepo.update(any())).thenAnswer((_) async {});
+
+    final medContainer = ProviderContainer(
+      overrides: [
+        reminderRepositoryProvider.overrideWithValue(reminderRepo),
+        medicationRepositoryProvider.overrideWithValue(medRepo),
+        settingsRepositoryProvider.overrideWithValue(settingsRepo),
+        notificationSchedulerProvider.overrideWithValue(scheduler),
+      ],
+    );
+    addTearDown(medContainer.dispose);
+
+    await medContainer.read(reminderControllerProvider.future);
+    await medContainer.read(medicationListProvider.future);
+
+    final medController = medContainer.read(medicationListProvider.notifier);
+    const med = MedicationItem(
+      name: 'Amlodipin',
+      dosageText: '1 viên',
+      mealTiming: MedicationMealTiming.afterMeal30m,
+      hour: 7,
+      minute: 30,
+      mealSlotsMask: 5,
+      createdAt: '2026-11-18T06:00:00Z',
+    );
+    await medController.addMedication(med);
+
+    final addedCaptured =
+        verify(() => reminderRepo.insertReminder(captureAny())).captured;
+    expect(addedCaptured, hasLength(2));
+    expect((addedCaptured[0] as Reminder).title, 'Uống thuốc: Amlodipin (Sáng)');
+    expect((addedCaptured[1] as Reminder).title, 'Uống thuốc: Amlodipin (Tối)');
+
+    // Cập nhật sang 3 cử Sáng + Trưa + Tối (mask = 7): xóa 2 reminder cũ, thêm 3 reminder mới
+    final oldReminders = [
+      (addedCaptured[0] as Reminder).copyWith(id: 201),
+      (addedCaptured[1] as Reminder).copyWith(id: 202),
+    ];
+    when(() => reminderRepo.getAllReminders())
+        .thenAnswer((_) async => oldReminders);
+
+    await medController.updateMedication(
+      med.copyWith(id: 88, mealSlotsMask: 7),
+    );
+
+    verify(() => reminderRepo.deleteReminder(201)).called(1);
+    verify(() => reminderRepo.deleteReminder(202)).called(1);
+    final updatedCaptured =
+        verify(() => reminderRepo.insertReminder(captureAny())).captured;
+    expect(updatedCaptured, hasLength(3));
+    expect((updatedCaptured[0] as Reminder).title, 'Uống thuốc: Amlodipin (Sáng)');
+    expect((updatedCaptured[1] as Reminder).title, 'Uống thuốc: Amlodipin (Trưa)');
+    expect((updatedCaptured[2] as Reminder).title, 'Uống thuốc: Amlodipin (Tối)');
+  });
+
+  test('ReminderState.todayCompletedTimes lưu HH:mm cho các mục đã hoàn thành hôm nay', () async {
+    when(() => reminderRepo.getCompletionLogsByDate(any())).thenAnswer(
+      (_) async => const [
+        CompletionLog(
+          id: 1,
+          reminderId: 10,
+          date: '2026-11-18',
+          status: CompletionStatus.done,
+          completedAt: '2026-11-18T07:32:15.000',
+        ),
+        CompletionLog(
+          id: 2,
+          reminderId: 11,
+          date: '2026-11-18',
+          status: CompletionStatus.skipped,
+          completedAt: '2026-11-18T08:00:00.000',
+        ),
+      ],
+    );
+
+    final state = await container.read(reminderControllerProvider.future);
+    expect(state.todayCompletedTimes, {10: '07:32'});
+  });
 }

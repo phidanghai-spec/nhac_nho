@@ -10,7 +10,6 @@ import '../../domain/entities/medication_item.dart';
 import '../../domain/entities/reminder.dart';
 import '../../domain/entities/user_settings.dart';
 import '../../domain/logic/medication_planner.dart';
-import '../../domain/logic/sleep_planner.dart';
 import '../theme/app_theme.dart';
 import '../widgets/medication_form_sheet.dart';
 import '../widgets/parent_pin_dialog.dart';
@@ -126,6 +125,52 @@ class MedicationCabinetScreen extends ConsumerWidget {
                     },
                   ),
                   const SizedBox(height: 16),
+                  if (lowStockCount > 0) ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: palette.accentCoralSoft,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: palette.accentCoral,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            LucideIcons.triangleAlert,
+                            color: palette.accentCoral,
+                            size: 24,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Sắp hết thuốc',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: palette.accentCoral,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Có $lowStockCount loại thuốc sắp hết liều. Hãy bấm "+10 liều" sau khi mua bổ sung.',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: palette.inkPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   if (meds.isEmpty)
                     Card(
                       color: palette.bentoTodo,
@@ -242,6 +287,52 @@ class MedicationCabinetScreen extends ConsumerWidget {
                       ),
                     ),
                   const SizedBox(height: 16),
+                  if (lowStockCount > 0) ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: palette.accentCoralSoft,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: palette.accentCoral,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            LucideIcons.triangleAlert,
+                            color: palette.accentCoral,
+                            size: 24,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Sắp hết thuốc',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: palette.accentCoral,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Có $lowStockCount loại thuốc sắp hết liều. Hãy bấm "+10 liều" sau khi mua bổ sung.',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: palette.inkPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
@@ -391,13 +482,11 @@ class _MedicationBentoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final slotIndex = item.hour >= 16 ? 2 : (item.hour >= 11 ? 1 : 0);
-    final anchoredTime = MedicationPlanner.computeAnchoredTime(
-      timing: item.mealTiming,
-      settings: settings,
-      fallback: ClockTime(item.hour, item.minute),
-      slotIndex: slotIndex,
+    final anchoredTimes = MedicationPlanner.computeAllAnchoredTimes(
+      item,
+      settings,
     );
+    final timesDisplay = anchoredTimes.map((t) => t.format24h()).join(' · ');
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -445,7 +534,7 @@ class _MedicationBentoCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    anchoredTime.format24h(),
+                    timesDisplay,
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: palette.accentCoral,
                       fontWeight: FontWeight.w800,

@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "com.phidang.nhac_nho"
     compileSdk = 37
+    val isMedsOnly = project.findProperty("appFlavor") == "meds_only"
 
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
@@ -16,7 +17,8 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.phidang.nhac_nho"
+        applicationId = if (isMedsOnly) "com.phidang.nhac_nho_thuoc" else "com.phidang.nhac_nho"
+        manifestPlaceholders["appName"] = if (isMedsOnly) "Nhắc Thuốc" else "Nhắc Nhở"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

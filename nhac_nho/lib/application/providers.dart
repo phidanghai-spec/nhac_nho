@@ -199,12 +199,14 @@ class MedicationListController extends AsyncNotifier<List<MedicationItem>> {
     final medId = await medRepo.insert(item);
     final savedItem = item.copyWith(id: medId);
 
-    final linkedReminder = MedicationPlanner.buildReminderFromMedication(
+    final linkedReminders = MedicationPlanner.buildRemindersFromMedication(
       savedItem,
       settings,
-      slotIndex: slotIndex,
     );
-    await ref.read(reminderControllerProvider.notifier).addReminder(linkedReminder);
+    final reminderController = ref.read(reminderControllerProvider.notifier);
+    for (final reminder in linkedReminders) {
+      await reminderController.addReminder(reminder);
+    }
     state = AsyncData(await medRepo.getAll());
     return medId;
   }
@@ -223,26 +225,19 @@ class MedicationListController extends AsyncNotifier<List<MedicationItem>> {
     await medRepo.update(item);
 
     final allReminders = await reminderRepo.getAllReminders();
-    Reminder? existingLinked;
+    final reminderController = ref.read(reminderControllerProvider.notifier);
     for (final r in allReminders) {
-      if (r.medicationId == item.id) {
-        existingLinked = r;
-        break;
+      if (r.medicationId == item.id && r.id != null) {
+        await reminderController.deleteReminder(r.id!);
       }
     }
 
-    final builtReminder = MedicationPlanner.buildReminderFromMedication(
+    final builtReminders = MedicationPlanner.buildRemindersFromMedication(
       item,
       settings,
-      slotIndex: slotIndex,
     );
-    final reminderController = ref.read(reminderControllerProvider.notifier);
-    if (existingLinked?.id != null) {
-      await reminderController.updateReminder(
-        builtReminder.copyWith(id: existingLinked!.id),
-      );
-    } else {
-      await reminderController.addReminder(builtReminder);
+    for (final reminder in builtReminders) {
+      await reminderController.addReminder(reminder);
     }
 
     state = AsyncData(await medRepo.getAll());
